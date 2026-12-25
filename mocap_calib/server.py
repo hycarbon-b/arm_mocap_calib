@@ -230,7 +230,7 @@ def create_app(
 
     store = ProfileStore(data_dir)
     session = CalibrationSession(provider, store)
-    app = FastAPI(title="ARM MoCap Auto-Calibration Console", version="0.1.0")
+    app = FastAPI(title="ARM MoCap Auto-Calibration Console", version="0.2.0")
     app.state.session = session
 
     @app.get("/")
@@ -239,6 +239,16 @@ def create_app(
         if not os.path.exists(idx_path):
             raise HTTPException(404, "web/index.html not found")
         return FileResponse(idx_path)
+
+    @app.get("/vendor/{filename}")
+    def vendor_asset(filename: str):
+        safe_name = os.path.basename(filename)
+        if safe_name != filename or not safe_name.endswith(".js"):
+            raise HTTPException(404, "Vendor asset not found")
+        asset_path = os.path.join(web_dir, "vendor", safe_name)
+        if not os.path.isfile(asset_path):
+            raise HTTPException(404, f"Vendor asset not found: {safe_name}")
+        return FileResponse(asset_path, media_type="application/javascript")
 
     @app.get("/api/state")
     def get_state():
