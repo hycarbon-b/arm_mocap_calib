@@ -1,0 +1,1867 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MOCAP-CALIB</title>
+<style>
+  :root {
+    --bg-app: #242424;
+    --bg-top: #141414;
+    --bg-nav: #1c1c1c;
+    --bg-panel: #2d2d2d;
+    --bg-panel-head: #353535;
+    --bg-row-alt: #282828;
+    --bg-input: #1a1a1a;
+    --border: #404040;
+    --border-subtle: #303030;
+    --text: #e2e2e2;
+    --text-dim: #969696;
+    --text-muted: #686868;
+    --amber: #ffbb00;
+    --amber-dark: #c99200;
+    --ok: #4c9f50;
+    --ok-bg: #223524;
+    --warn: #d4941a;
+    --warn-bg: #382c16;
+    --err: #c94a4a;
+    --mono: "JetBrains Mono", "Consolas", "DejaVu Sans Mono", ui-monospace, monospace;
+    --sans: "Inter", "Segoe UI", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg-app); color: var(--text); font-family: var(--sans); font-size: 12.5px; line-height: 1.4; overflow: hidden; }
+
+  /* Top Hardware Bar */
+  .topbar {
+    height: 42px;
+    background: var(--bg-top);
+    border-bottom: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px;
+    user-select: none;
+  }
+  .brand { display: flex; align-items: center; gap: 8px; min-width: 170px; }
+  .brand-mark { width: 8px; height: 16px; background: var(--amber); display: inline-block; }
+  .brand-name { font-weight: 700; font-size: 13.5px; letter-spacing: 0.06em; color: #f0f0f0; }
+  .brand-ver { font-family: var(--mono); font-size: 10.5px; color: var(--text-dim); background: #222; border: 1px solid #353535; padding: 1px 5px; border-radius: 2px; }
+
+  .telemetry-strip { display: flex; align-items: center; height: 100%; border-left: 1px solid #282828; border-right: 1px solid #282828; }
+  .tele-cell { display: flex; align-items: center; gap: 6px; padding: 0 11px; height: 100%; border-right: 1px solid #242424; }
+  .tele-cell:last-child { border-right: none; }
+  .tele-k { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+  .tele-v { font-family: var(--mono); font-size: 11.5px; font-weight: 600; color: #e2e2e2; font-variant-numeric: tabular-nums; }
+  .tele-v.ok { color: #7bc97f; }
+  .tele-v.amber { color: var(--amber); }
+
+  .top-right { display: flex; align-items: center; gap: 8px; }
+  .mode-btn {
+    height: 24px;
+    padding: 0 8px;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    border-radius: 2px;
+    cursor: pointer;
+    letter-spacing: 0.04em;
+  }
+  .mode-btn.sim { background: #3a3014; color: var(--amber); border: 1px solid var(--amber); }
+  .mode-btn.hw { background: var(--ok-bg); color: #9ad89d; border: 1px solid var(--ok); }
+
+  /* Layout Shell */
+  .shell { display: flex; height: calc(100vh - 42px); }
+
+  /* Sidebar */
+  .sidebar {
+    width: 170px;
+    flex-shrink: 0;
+    background: var(--bg-nav);
+    border-right: 1px solid var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .nav-list { padding: 6px 0; }
+  .nav-btn {
+    width: 100%;
+    background: transparent;
+    border: none;
+    border-left: 3px solid transparent;
+    color: var(--text-dim);
+    padding: 9px 12px;
+    text-align: left;
+    font-family: var(--sans);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .nav-btn:hover { background: #252525; color: #e8e8e8; }
+  .nav-btn.active { background: #2a2a2a; border-left-color: var(--amber); color: #ffffff; font-weight: 600; }
+  .nav-idx { font-family: var(--mono); font-size: 10.5px; color: var(--text-muted); width: 16px; }
+  .nav-btn.active .nav-idx { color: var(--amber); }
+  .nav-divider { height: 1px; background: #2c2c2c; margin: 6px 12px; }
+
+  .sys-meta {
+    border-top: 1px solid var(--border-subtle);
+    padding: 9px 12px;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-muted);
+    line-height: 1.65;
+  }
+  .sys-meta span { color: var(--text-dim); }
+
+  /* Workspace */
+  .workspace { flex: 1; overflow-y: auto; padding: 12px 14px 16px; }
+  .page { display: none; }
+  .page.active { display: block; }
+
+  .toolbar {
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .toolbar-left { display: flex; align-items: center; gap: 8px; }
+  .toolbar-title { font-size: 14px; font-weight: 600; color: #f0f0f0; }
+  .btn-group { display: flex; align-items: center; gap: 6px; }
+
+  /* Buttons & Inputs */
+  .bf-btn {
+    background: #383838;
+    color: #e2e2e2;
+    border: 1px solid #505050;
+    border-radius: 2px;
+    padding: 4px 10px;
+    font-family: var(--sans);
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+  }
+  .bf-btn:hover { background: #444; border-color: #646464; }
+  .bf-btn:disabled { opacity: 0.55; cursor: default; }
+  .bf-btn-amber { background: var(--amber); color: #141414; border: 1px solid var(--amber-dark); font-weight: 700; }
+  .bf-btn-amber:hover { background: #ffc82e; }
+  .bf-btn-ok { background: var(--ok-bg); color: #a6d8a8; border: 1px solid var(--ok); }
+  .bf-btn-warn { background: var(--warn-bg); color: #f0c46c; border: 1px solid var(--warn); }
+  .bf-btn.seg { background: #242424; border-color: #424242; color: var(--text-dim); }
+  .bf-btn.seg.active { background: #3b3b3b; border-color: var(--amber); color: #fff; }
+  .bf-help-btn {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    justify-content: center;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-dim);
+    background: #2b2b2b;
+    border: 1px solid #454545;
+    border-radius: 2px;
+    cursor: pointer;
+  }
+  .bf-help-btn:hover { color: var(--amber); border-color: var(--amber); }
+
+  select, input[type="text"], input[type="number"] {
+    background: var(--bg-input);
+    color: var(--text);
+    border: 1px solid #464646;
+    border-radius: 2px;
+    padding: 3px 7px;
+    height: 26px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+  }
+  select:focus, input:focus { outline: none; border-color: var(--amber); }
+
+  /* Panels */
+  .bf-box { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 2px; margin-bottom: 10px; }
+  .bf-box-head {
+    height: 30px;
+    background: var(--bg-panel-head);
+    border-bottom: 1px solid var(--border);
+    padding: 0 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .bf-box-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #d4d4d4; }
+  .bf-box-body { padding: 10px; }
+  .bf-box-body.flush { padding: 0; }
+
+  /* Grids */
+  .grid-overview { display: grid; grid-template-columns: 1fr 485px; gap: 10px; align-items: start; }
+  .grid-rig { display: grid; grid-template-columns: 420px 1fr; gap: 10px; align-items: start; }
+  .grid-sim { display: grid; grid-template-columns: 1fr 340px; gap: 10px; align-items: start; }
+
+  /* Schematic */
+  .schematic-wrap { background: #1a1a1a; border: 1px solid #3a3a3a; padding: 4px; }
+  .schematic-svg { width: 100%; height: auto; display: block; }
+  .slot-node { cursor: pointer; }
+  .schematic-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-top: 7px;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--text-dim);
+  }
+  .legend-dot { display: inline-block; width: 7px; height: 7px; margin-right: 4px; vertical-align: middle; }
+
+  /* Dense Tables */
+  table.bf-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  table.bf-table th {
+    background: #262626;
+    color: var(--text-dim);
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    text-align: left;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  table.bf-table td { padding: 5px 8px; border-bottom: 1px solid #363636; vertical-align: middle; }
+  table.bf-table tbody tr:nth-child(even) { background: var(--bg-row-alt); }
+  table.bf-table tbody tr:hover { background: #343434; }
+  table.bf-table td.num, table.bf-table th.num { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+  .dev-thumb { width: 72px; height: 42px; object-fit: cover; background: #0d0d0d; border: 1px solid #424242; display: block; }
+
+  /* Tags */
+  .tag {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 2px;
+    border: 1px solid #525252;
+    background: #242424;
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+  .tag-ok { background: var(--ok-bg); border-color: var(--ok); color: #9ad89d; }
+  .tag-warn { background: var(--warn-bg); border-color: var(--warn); color: #f0c46c; }
+  .tag-amber { background: #3a3014; border-color: var(--amber); color: var(--amber); }
+
+  /* Step 3: Pose Strip + 3x2 Monitor */
+  .pose-strip { display: flex; gap: 3px; }
+  .pose-tab {
+    background: #222;
+    border: 1px solid #424242;
+    border-radius: 2px;
+    color: var(--text-dim);
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 3px 8px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .pose-tab:hover { background: #2e2e2e; color: #e2e2e2; }
+  .pose-tab.active { border-color: var(--amber); background: #333; color: #fff; font-weight: 600; }
+  .pose-dot { width: 6px; height: 6px; background: #505050; display: inline-block; }
+  .pose-tab.ok .pose-dot { background: var(--ok); }
+
+  .cam-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .cam-grid-6 { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  .cam-tile { background: #000; border: 1px solid #424242; border-radius: 2px; overflow: hidden; }
+  .cam-tile img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; display: block; background: #000; }
+  .cam-osd {
+    height: 22px;
+    background: #191919;
+    border-top: 1px solid #353535;
+    padding: 0 7px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-dim);
+  }
+  .cam-osd strong { color: #efefef; }
+
+  /* Progress */
+  .prog-track { width: 140px; height: 7px; background: #1a1a1a; border: 1px solid #424242; overflow: hidden; }
+  .prog-fill { height: 100%; background: var(--amber); }
+  .prog-fill.ok { background: var(--ok); }
+
+  /* Overview KPIs + 3D Viewports */
+  .kpi-grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 10px; }
+  .kpi-box { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 2px; padding: 7px 10px; display: flex; justify-content: space-between; align-items: baseline; }
+  .kpi-label { font-size: 10.5px; color: var(--text-dim); }
+  .kpi-val { font-family: var(--mono); font-size: 14px; font-weight: 700; color: #f0f0f0; font-variant-numeric: tabular-nums; }
+  .kpi-val.ok { color: #8ad68e; }
+
+  .vp-wrap { width: 100%; height: clamp(360px, 60vh, 520px); background: #181818; position: relative; }
+  .vp-wrap-sim { width: 100%; height: 390px; background: #181818; position: relative; }
+  .vp-osd {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: #888;
+    background: rgba(18,18,18,0.82);
+    border: 1px solid #333;
+    padding: 2px 7px;
+    pointer-events: none;
+  }
+  .vp-tools { display: flex; align-items: center; gap: 5px; }
+  .vp-chk { display: inline-flex; align-items: center; gap: 4px; font-family: var(--mono); font-size: 10px; color: var(--text-dim); cursor: pointer; }
+
+
+  .insp-tabs { display: flex; gap: 4px; }
+  .insp-tab {
+    background: #242424; border: 1px solid #424242; color: var(--text-dim);
+    font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 2px; cursor: pointer;
+  }
+  .insp-tab.active { background: #3b3b3b; border-color: var(--amber); color: #fff; }
+  .insp-pane { display: none; }
+  .insp-pane.active { display: block; }
+
+  /* Virtual Scene Sliders */
+  .slider-row {
+    display: grid;
+    grid-template-columns: 52px 1fr 66px;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 7px;
+  }
+  .slider-row label { font-family: var(--mono); font-size: 11px; color: var(--text-dim); }
+  .slider-row input[type="range"] { width: 100%; accent-color: var(--amber); cursor: pointer; }
+  .slider-row input[type="number"] { width: 66px; height: 22px; text-align: right; padding: 2px 4px; font-size: 11px; }
+
+  .vis-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-top: 6px; }
+  .vis-cell {
+    background: #222;
+    border: 1px solid #3c3c3c;
+    padding: 4px 7px;
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 10.5px;
+  }
+  .vis-cell.ok { border-color: var(--ok); background: var(--ok-bg); color: #a6d8a8; }
+
+  .status-line { font-family: var(--mono); font-size: 11px; color: var(--text-dim); }
+
+  /* Help Modal */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.62);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 999;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-win {
+    width: 520px;
+    max-width: 92vw;
+    background: #2b2b2b;
+    border: 1px solid #525252;
+    border-radius: 2px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.6);
+  }
+  .modal-head {
+    height: 34px;
+    background: #1c1c1c;
+    border-bottom: 1px solid #404040;
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .modal-title { font-size: 12px; font-weight: 700; color: var(--amber); letter-spacing: 0.04em; text-transform: uppercase; }
+  .modal-close { background: none; border: none; color: var(--text-dim); font-family: var(--mono); font-size: 15px; cursor: pointer; padding: 2px 6px; }
+  .modal-close:hover { color: #fff; }
+  .modal-body { padding: 14px 16px; font-size: 12.5px; color: #d8d8d8; line-height: 1.65; }
+  .modal-body ul { padding-left: 16px; margin-top: 6px; }
+  .modal-body li { margin-bottom: 5px; }
+  .modal-body code { font-family: var(--mono); font-size: 11.5px; background: #1c1c1c; border: 1px solid #3a3a3a; padding: 0 4px; color: #e8e8e8; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark"></span>
+    <span class="brand-name">MOCAP-CALIB</span>
+    <span class="brand-ver">v0.2.0</span>
+  </div>
+
+  <div class="telemetry-strip">
+    <div class="tele-cell"><span class="tele-k">Rig</span><span class="tele-v" id="teleRig">6-CAM</span></div>
+    <div class="tele-cell"><span class="tele-k">USB</span><span class="tele-v" id="teleUsb">0/6</span></div>
+    <div class="tele-cell"><span class="tele-k">ChArUco</span><span class="tele-v" id="teleCharuco">0/7</span></div>
+    <div class="tele-cell"><span class="tele-k">Wand</span><span class="tele-v" id="teleWand">0 f</span></div>
+    <div class="tele-cell"><span class="tele-k">RMSE</span><span class="tele-v" id="teleRms">--</span></div>
+  </div>
+
+  <div class="top-right">
+    <button class="mode-btn sim" id="modeToggleBtn" title="切换虚拟仿真 / 物理硬件模式">VIRTUAL</button>
+    <select id="profileSelect" title="切换当前激活档案"></select>
+  </div>
+</header>
+
+<div class="shell">
+  <aside class="sidebar">
+    <nav class="nav-list" id="stepper">
+      <button class="nav-btn step-btn active" data-step="1"><span class="nav-idx">01</span>总览 / 3D</button>
+      <button class="nav-btn step-btn" data-step="2"><span class="nav-idx">02</span>机位绑定</button>
+      <button class="nav-btn step-btn" data-step="3"><span class="nav-idx">03</span>ChArUco</button>
+      <button class="nav-btn step-btn" data-step="4"><span class="nav-idx">04</span>红外棒 BA</button>
+      <div class="nav-divider"></div>
+      <button class="nav-btn step-btn" data-step="5"><span class="nav-idx">05</span>虚拟场景</button>
+      <button class="nav-btn step-btn" data-step="6"><span class="nav-idx">06</span>档案管理</button>
+    </nav>
+    <div class="sys-meta">
+      <div>MODE <span id="metaMode">VIRTUAL</span></div>
+      <div>BOARD <span>5×4 140mm</span></div>
+      <div>WAND <span>250.0 mm</span></div>
+    </div>
+  </aside>
+
+  <main class="workspace">
+    <!-- PAGE 1: OVERVIEW / 3D VIEWPORT (HOME) -->
+    <section class="page active" id="page-1">
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <span class="toolbar-title">总览 / 3D 视口</span>
+          <button class="bf-help-btn" data-help="1" title="说明">?</button>
+          <span class="tag" id="overviewSourceTag">SOURCE: 机内档案</span>
+          <span class="status-line" id="overviewSummary">--</span>
+        </div>
+        <div class="btn-group">
+          <button class="bf-btn" id="resetViewBtn">重置视角</button>
+          <button class="bf-btn bf-btn-amber" onclick="goStep(6)">保存当前档案</button>
+        </div>
+      </div>
+
+      <div class="grid-overview">
+        <div class="bf-box" style="margin-bottom:0">
+          <div class="bf-box-head">
+            <span class="bf-box-title">3D 相机阵列与重建空间</span>
+            <div class="vp-tools">
+              <label class="vp-chk"><input type="checkbox" id="chkFrustums" checked />视锥</label>
+              <label class="vp-chk"><input type="checkbox" id="chkLabels" checked />标签</label>
+              <label class="vp-chk"><input type="checkbox" id="chkWand" checked />挥杆</label>
+              <label class="vp-chk"><input type="checkbox" id="chkVolume" checked />空间框</label>
+              <label class="vp-chk"><input type="checkbox" id="chkLab" checked />实验室</label>
+            </div>
+          </div>
+          <div class="bf-box-body flush">
+            <div id="threeWrap" class="vp-wrap">
+              <div class="vp-osd">R:+X G:+Y(UP) B:+Z | VOL: 3.2×1.8×3.2 m (Y 0–1.8) | Drag: Orbit · Scroll: Zoom · R-Drag: Pan</div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="kpi-grid-2">
+            <div class="kpi-box"><span class="kpi-label">初始 RMSE</span><span class="kpi-val" id="kpiInitRms">--</span></div>
+            <div class="kpi-box"><span class="kpi-label">BA RMSE (≤0.50)</span><span class="kpi-val ok" id="kpiFinalRms">--</span></div>
+            <div class="kpi-box"><span class="kpi-label">校准棒 (250.0 mm)</span><span class="kpi-val" id="kpiWandLen">--</span></div>
+            <div class="kpi-box"><span class="kpi-label">观测 / 迭代</span><span class="kpi-val" id="kpiObs">--</span></div>
+          </div>
+
+          <div class="bf-box" style="margin-bottom:0">
+            <div class="bf-box-head">
+              <span class="bf-box-title">相机参数明细 (Y-UP)</span>
+              <span class="mono" style="font-size:10px;color:var(--text-dim)">m / px</span>
+            </div>
+            <div class="bf-box-body flush">
+              <table class="bf-table">
+                <thead>
+                  <tr>
+                    <th>机位</th>
+                    <th class="num">X</th>
+                    <th class="num">Y</th>
+                    <th class="num">Z</th>
+                    <th class="num">fx</th>
+                    <th class="num">k1</th>
+                    <th class="num">RMSE</th>
+                    <th style="text-align:right">状态</th>
+                  </tr>
+                </thead>
+                <tbody id="solveTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAGE 2: RIG & USB BINDING -->
+    <section class="page" id="page-2">
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <span class="toolbar-title">机位与 USB 绑定</span>
+          <button class="bf-help-btn" data-help="2" title="说明">?</button>
+        </div>
+        <div class="btn-group">
+          <button class="bf-btn seg tpl-btn" data-tpl="4cam_ceiling_3.2m">4-CAM</button>
+          <button class="bf-btn seg tpl-btn" data-tpl="6cam_ceiling_3.2m">6-CAM</button>
+          <button class="bf-btn" id="autoBindBtn">模拟自动匹配</button>
+          <button class="bf-btn bf-btn-amber" onclick="goStep(3)">下一步：ChArUco →</button>
+        </div>
+      </div>
+
+      <div class="grid-rig">
+        <div class="bf-box">
+          <div class="bf-box-head">
+            <span class="bf-box-title">俯视拓扑</span>
+            <span class="mono" style="font-size:11px;color:var(--amber)">选中 <span id="selSlotLabel">C0</span></span>
+          </div>
+          <div class="bf-box-body">
+            <div class="schematic-wrap">
+              <svg class="schematic-svg" id="rigSvg" viewBox="0 0 420 340"></svg>
+            </div>
+            <div class="schematic-foot">
+              <div>
+                <span class="legend-dot" style="background:var(--amber)"></span>选中
+                <span class="legend-dot" style="background:var(--ok);margin-left:8px"></span>已绑
+                <span class="legend-dot" style="background:#555;margin-left:8px"></span>未绑
+              </div>
+              <span id="bindCountLabel">0 / 6</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="bf-box">
+          <div class="bf-box-head">
+            <span class="bf-box-title">V4L2 UVC 设备</span>
+            <button class="bf-btn" id="refreshDevBtn" style="height:20px;padding:0 7px;font-size:10.5px">刷新</button>
+          </div>
+          <div class="bf-box-body flush">
+            <table class="bf-table">
+              <thead>
+                <tr>
+                  <th style="width:86px">预览</th>
+                  <th>设备 / by-path</th>
+                  <th style="width:74px">机位</th>
+                  <th style="width:142px;text-align:right">操作</th>
+                </tr>
+              </thead>
+              <tbody id="deviceList"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAGE 3: CHARUCO -->
+    <section class="page" id="page-3">
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <span class="toolbar-title">ChArUco 初始标定</span>
+          <button class="bf-help-btn" data-help="3" title="说明">?</button>
+          <span class="status-line" id="charucoStatus" style="margin-left:6px">就绪</span>
+        </div>
+        <div class="btn-group">
+          <button class="bf-btn bf-btn-amber" id="captureCharucoBtn">采集当前姿态</button>
+          <button class="bf-btn" id="initCharucoBtn">解算初值 →</button>
+        </div>
+      </div>
+
+      <div class="bf-box">
+        <div class="bf-box-head">
+          <div class="pose-strip" id="posePills"></div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <span class="mono" style="font-size:11px;color:#d0d0d0" id="poseTitle">--</span>
+            <span class="tag" id="poseMetaTag">PENDING</span>
+          </div>
+        </div>
+        <div class="bf-box-body">
+          <div class="cam-grid" id="charucoPreviewGrid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAGE 4: WAND BA -->
+    <section class="page" id="page-4">
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <span class="toolbar-title">红外棒 BA 标定</span>
+          <button class="bf-help-btn" data-help="4" title="说明">?</button>
+          <span class="status-line" id="baCaptureStatus" style="margin-left:6px">待采样</span>
+        </div>
+        <div class="btn-group">
+          <button class="bf-btn" onclick="goStep(1)">在 01 总览查看 3D</button>
+          <button class="bf-btn bf-btn-amber" id="runBABtn">运行联合 BA</button>
+        </div>
+      </div>
+
+      <div class="bf-box">
+        <div class="bf-box-head">
+          <span class="bf-box-title">Y-UP 分层采样矩阵</span>
+          <span class="mono" style="font-size:10.5px;color:var(--text-dim)">RIGID WAND 250.0 mm</span>
+        </div>
+        <div class="bf-box-body flush">
+          <table class="bf-table">
+            <thead>
+              <tr>
+                <th style="width:170px">阶段</th>
+                <th>空间区域 (Y-UP)</th>
+                <th style="width:160px">进度</th>
+                <th class="num" style="width:86px">帧数</th>
+                <th style="width:96px;text-align:right">操作</th>
+              </tr>
+            </thead>
+            <tbody id="baPhaseCards"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAGE 5: STANDALONE VIRTUAL SCENE CONTROLLER -->
+    <section class="page" id="page-5">
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <span class="toolbar-title">虚拟场景控制器</span>
+          <button class="bf-help-btn" data-help="5" title="说明">?</button>
+          <span class="tag tag-amber" id="simModeTag">VIRTUAL ACTIVE</span>
+          <span class="status-line" id="simStatusMsg">可自由放置 ChArUco 板或 250mm 红外棒</span>
+        </div>
+        <div class="btn-group">
+          <button class="bf-btn seg sim-obj-btn active" data-obj="charuco">ChArUco 标定板</button>
+          <button class="bf-btn seg sim-obj-btn" data-obj="wand">250mm 红外棒</button>
+          <button class="bf-btn" id="simResetPoseBtn">复位中心</button>
+          <button class="bf-btn bf-btn-amber" id="simCapturePoseBtn">采入当前帧</button>
+        </div>
+      </div>
+
+      <div class="grid-sim">
+        <div class="bf-box" style="margin-bottom:10px">
+          <div class="bf-box-head">
+            <span class="bf-box-title">3D 虚拟空间实时预览</span>
+            <span class="mono" style="font-size:10.5px;color:var(--text-dim)" id="simTargetReadout">BOARD 70×56 cm</span>
+          </div>
+          <div class="bf-box-body flush">
+            <div id="simThreeWrap" class="vp-wrap-sim">
+              <div class="vp-osd">VIRTUAL ROOM: 3.2×1.8×3.2 m (Y-UP) | TARGET: LIVE 6-DOF</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bf-box" style="margin-bottom:10px">
+          <div class="bf-box-head">
+            <div class="insp-tabs">
+              <button class="insp-tab active" data-insp="pose">6-DOF 摆放</button>
+              <button class="insp-tab" data-insp="cam">相机参数</button>
+            </div>
+            <label class="vp-chk"><input type="checkbox" id="simNoiseChk" checked />噪声</label>
+          </div>
+          <div class="bf-box-body">
+            <div class="insp-pane active" id="insp-pose">
+            <div class="slider-row"><label>X (m)</label><input type="range" id="slX" min="-1.5" max="1.5" step="0.02" value="0" /><input type="number" id="numX" min="-1.5" max="1.5" step="0.05" value="0" /></div>
+            <div class="slider-row"><label>Y (m)</label><input type="range" id="slY" min="0.02" max="1.78" step="0.02" value="0.65" /><input type="number" id="numY" min="0.02" max="1.78" step="0.05" value="0.65" /></div>
+            <div class="slider-row"><label>Z (m)</label><input type="range" id="slZ" min="-1.5" max="1.5" step="0.02" value="0" /><input type="number" id="numZ" min="-1.5" max="1.5" step="0.05" value="0" /></div>
+            <div class="slider-row"><label>Roll°</label><input type="range" id="slRoll" min="-60" max="60" step="1" value="0" /><input type="number" id="numRoll" min="-180" max="180" step="5" value="0" /></div>
+            <div class="slider-row"><label>Pitch°</label><input type="range" id="slPitch" min="-60" max="60" step="1" value="-15" /><input type="number" id="numPitch" min="-90" max="90" step="5" value="-15" /></div>
+            <div class="slider-row"><label>Yaw°</label><input type="range" id="slYaw" min="-180" max="180" step="1" value="0" /><input type="number" id="numYaw" min="-180" max="180" step="5" value="0" /></div>
+
+            <div style="display:flex;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid #3c3c3c;align-items:center">
+              <select id="simPresetSelect" style="flex:1;min-width:0"></select>
+              <button class="bf-btn" id="simApplyPresetBtn" style="height:24px;padding:0 8px;white-space:nowrap;flex-shrink:0">跳至预设</button>
+              <button class="bf-btn" id="simAutoSweepBtn" style="height:24px;padding:0 8px;white-space:nowrap;flex-shrink:0">自动挥杆</button>
+            </div>
+
+            <div style="margin-top:10px;padding-top:8px;border-top:1px solid #3c3c3c">
+              <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:10.5px;color:var(--text-dim)">
+                <span>实时多机共视检测</span>
+                <span id="simVisSummary" style="color:#8ad68e">6 / 6 可见</span>
+              </div>
+              <div class="vis-grid" id="simVisGrid"></div>
+            </div>
+            </div>
+
+            <div class="insp-pane" id="insp-cam">
+              <div style="display:flex;gap:6px;margin-bottom:10px;align-items:center">
+                <select id="camParamTarget" style="flex:1;min-width:0">
+                  <option value="ALL">全部相机 (ALL)</option>
+                </select>
+                <button class="bf-btn" id="camParamResetBtn" style="height:24px;padding:0 8px;white-space:nowrap">默认</button>
+              </div>
+              <div class="slider-row"><label>曝光ms</label><input type="range" id="slExp" min="0.5" max="20.0" step="0.5" value="4.0" /><input type="number" id="numExp" min="0.5" max="20.0" step="0.5" value="4.0" /></div>
+              <div class="slider-row"><label>增益dB</label><input type="range" id="slGain" min="0" max="24" step="1" value="4" /><input type="number" id="numGain" min="0" max="24" step="1" value="4" /></div>
+              <div class="slider-row"><label>Gamma</label><input type="range" id="slGamma" min="0.6" max="1.8" step="0.05" value="1.0" /><input type="number" id="numGamma" min="0.6" max="1.8" step="0.05" value="1.00" /></div>
+              <div class="slider-row"><label>IR阈值</label><input type="range" id="slThresh" min="25" max="230" step="5" value="60" /><input type="number" id="numThresh" min="25" max="230" step="5" value="60" /></div>
+              <div class="slider-row"><label>帧率</label><select id="selFps" style="grid-column:2 / span 2;height:24px"><option value="120">120 fps (720p MJPG)</option><option value="90">90 fps (720p MJPG)</option><option value="60">60 fps (720p MJPG)</option></select></div>
+              <div style="margin-top:10px;padding-top:8px;border-top:1px solid #3c3c3c;font-family:var(--mono);font-size:10.5px;color:var(--text-dim)" id="camParamNote">
+                当前生效: 4.0ms · 4dB · γ1.00 · TH 60
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bf-box" style="margin-bottom:0">
+        <div class="bf-box-head">
+          <span class="bf-box-title">6 路虚拟相机实时回传画面</span>
+          <span class="mono" style="font-size:10px;color:var(--text-dim)" id="simFeedNote">OVERLAY: CHARUCO</span>
+        </div>
+        <div class="bf-box-body">
+          <div class="cam-grid-6" id="simCamGrid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAGE 6: PROFILES -->
+    <section class="page" id="page-6">
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <span class="toolbar-title">机内档案管理</span>
+          <button class="bf-help-btn" data-help="6" title="说明">?</button>
+          <span class="status-line" id="saveStatus" style="margin-left:6px"></span>
+        </div>
+        <div class="btn-group">
+          <input type="text" id="profileNameInput" value="lab_6cam_calibrated" style="width:200px" />
+          <button class="bf-btn bf-btn-amber" id="saveProfileBtn">保存并激活</button>
+        </div>
+      </div>
+
+      <div class="bf-box">
+        <div class="bf-box-head">
+          <span class="bf-box-title">/data/calibrations/*.json</span>
+        </div>
+        <div class="bf-box-body flush">
+          <table class="bf-table">
+            <thead>
+              <tr>
+                <th>文件</th>
+                <th>模板</th>
+                <th class="num">相机</th>
+                <th class="num">RMSE</th>
+                <th>类型</th>
+                <th>状态</th>
+                <th style="text-align:right">操作</th>
+              </tr>
+            </thead>
+            <tbody id="profileTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Industrial Context Help Modal -->
+<div class="modal-backdrop" id="helpModal">
+  <div class="modal-win">
+    <div class="modal-head">
+      <span class="modal-title" id="helpModalTitle">HELP</span>
+      <button class="modal-close" id="helpModalClose">&times;</button>
+    </div>
+    <div class="modal-body" id="helpModalBody"></div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from "https://unpkg.com/three@0.160.0/build/three.module.js";
+import { OrbitControls } from "https://unpkg.com/three@0.160.0/examples/jsm/controls/OrbitControls.js";
+
+let STATE = null;
+let DEVICES = [];
+let selectedSlot = "C0";
+let currentStep = 1;
+let mainThree = null;
+let simThree = null;
+let simState = null;
+let simVis = null;
+let simDebounce = null;
+let sweepTimer = null;
+
+const $ = (id) => document.getElementById(id);
+
+const HELP_CONTENT = {
+  1: {
+    title: "01 · 总览 / 3D 视口说明",
+    html: `<ul>
+      <li>默认展示当前激活机内档案（或最新一次会话 BA 求解结果）的 3D 相机阵列、视锥与单机参数。</li>
+      <li>坐标系为右手系 <code>Y-Up</code>（红 <code>+X</code>、绿 <code>+Y</code> 向上、蓝 <code>+Z</code>），捕捉空间 <code>3.2 × 1.8 × 3.2 m</code>（<code>Y ∈ [0, 1.8]</code>）。</li>
+      <li>验收阈值：单机重投影 RMSE <code>≤ 0.500 px</code> 标记为 <code>PASS</code>。</li>
+    </ul>`
+  },
+  2: {
+    title: "02 · 机位与 USB 绑定说明",
+    html: `<ul>
+      <li>按 <code>/dev/v4l/by-path/</code> 物理 USB 端口固定机位映射，防止 ARM 重启后设备号漂移。</li>
+      <li>无物理 USB 相机时，可点击顶栏 <code>VIRTUAL</code> 切换至虚拟仿真模式并点击「模拟自动匹配」。</li>
+    </ul>`
+  },
+  3: {
+    title: "03 · ChArUco 初始标定说明",
+    html: `<ul>
+      <li>标定板规格：<code>5×4 DICT_4X4_50</code>，方格 <code>140 mm</code>（外框 70×56 cm）。</li>
+      <li><code>P1</code> 平放捕捉区中心地面确立世界原点；<code>P2–P7</code> 倾斜抬高建立多机共视位姿图，点击「解算初值」运行 BFS 传播。</li>
+    </ul>`
+  },
+  4: {
+    title: "04 · 红外棒 BA 标定说明",
+    html: `<ul>
+      <li>按 Y-Up 高度分层挥动 <code>250.0 mm</code> 刚体红外棒（低空 0.25–0.65m、核心 0.80–1.35m、高空 1.45–1.85m 及四角边缘），约束焦距与径向畸变 <code>k1</code>。</li>
+      <li>求解器使用 SciPy Sparse LM（<code>loss=soft_l1</code>, <code>x_scale=jac</code>），完成后可在 <code>01 · 总览 / 3D</code> 核对几何。</li>
+    </ul>`
+  },
+  5: {
+    title: "05 · 独立虚拟场景控制器说明",
+    html: `<ul>
+      <li>专为无物理 USB 相机时的离线测试设计：可自由选择放置 <code>ChArUco 标定板</code> 或 <code>250mm 红外棒</code>，通过 6-DOF 滑块实时调整三维坐标与欧拉角。</li>
+      <li>后端按真实针孔投影 + 径向畸变 <code>k1</code> + 传感器噪声实时渲染 6 路 720p 画面，并运行真实 OpenCV 角点/红外球质心检测。</li>
+      <li>点击「采入当前帧」可将手动摆放的姿态直接写入当前标定会话参与求解。</li>
+    </ul>`
+  },
+  6: {
+    title: "06 · 机内 JSON 档案说明",
+    html: `<ul>
+      <li>所有标定档案保存于机内 <code>/data/calibrations/*.json</code>，当前激活项记录于 <code>_active.json</code>。</li>
+      <li>切换激活档案后，<code>01 · 总览 / 3D</code> 立即载入对应外参与内参。</li>
+    </ul>`
+  }
+};
+
+const PHASE_NAMES = ["阶段 A · 低空层", "阶段 B · 核心层", "阶段 C · 高空层", "阶段 D · 边角层"];
+const PHASE_ZONES = [
+  "Y 0.25–0.65 m · 低空 8 字",
+  "Y 0.80–1.35 m · 核心共视区",
+  "Y 1.45–1.85 m · 顶部视锥",
+  "四角边缘视场 · 畸变补盲"
+];
+
+function openHelp(stepKey) {
+  const info = HELP_CONTENT[stepKey] || HELP_CONTENT[1];
+  $("helpModalTitle").textContent = info.title;
+  $("helpModalBody").innerHTML = info.html;
+  $("helpModal").classList.add("open");
+}
+function closeHelp() { $("helpModal").classList.remove("open"); }
+document.querySelectorAll(".bf-help-btn").forEach(b => b.addEventListener("click", () => openHelp(b.dataset.help)));
+$("helpModalClose").addEventListener("click", closeHelp);
+$("helpModal").addEventListener("click", (e) => { if (e.target.id === "helpModal") closeHelp(); });
+window.addEventListener("keydown", (e) => { if (e.key === "Escape") closeHelp(); });
+
+async function api(url, method = "GET", body = null) {
+  const opts = { method, headers: {} };
+  if (body) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+  const r = await fetch(url, opts);
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.detail || "API Error");
+  return data;
+}
+
+window.goStep = async function(step) {
+  currentStep = step;
+  if (step !== 5 && sweepTimer) { clearInterval(sweepTimer); sweepTimer = null; }
+  document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+  $("page-" + step).classList.add("active");
+  document.querySelectorAll(".step-btn").forEach(b => b.classList.toggle("active", Number(b.dataset.step) === step));
+  if (step === 1) renderOverviewStep();
+  if (step === 2) renderStep2Rig();
+  if (step === 3) renderCharucoStep();
+  if (step === 4) renderBAStep();
+  if (step === 5) await renderSimStep();
+  if (step === 6) renderProfilesTable();
+};
+
+document.querySelectorAll(".step-btn").forEach(b => b.addEventListener("click", () => goStep(Number(b.dataset.step))));
+
+async function refreshAll() {
+  STATE = await api("/api/state");
+  DEVICES = (await api("/api/devices")).devices;
+  renderTopBar();
+  if (currentStep === 1) renderOverviewStep();
+  if (currentStep === 2) renderStep2Rig();
+  if (currentStep === 3) renderCharucoStep();
+  if (currentStep === 4) renderBAStep();
+  if (currentStep === 5) await renderSimStep();
+  if (currentStep === 6) renderProfilesTable();
+}
+
+function getOverviewSource() {
+  if (STATE.last_solve) {
+    return {
+      kind: "session",
+      label: "SOURCE: 会话 BA",
+      cameras: STATE.last_solve.cameras,
+      wandPts: STATE.last_solve.wand_points_3d || [],
+      initRms: STATE.last_solve.init_reproj_rmse_px,
+      finalRms: STATE.last_solve.mean_reproj_rmse_px,
+      wandMean: STATE.last_solve.wand_recovered_mean_mm,
+      wandStd: STATE.last_solve.wand_recovered_std_mm,
+      obsText: `${STATE.last_solve.num_wand_frames}f / ${STATE.last_solve.nfev}`,
+      summary: `会话联合 BA · ${STATE.last_solve.init_reproj_rmse_px.toFixed(3)} → ${STATE.last_solve.mean_reproj_rmse_px.toFixed(3)} px`,
+    };
+  }
+  const ap = STATE.active_profile_data;
+  if (ap && ap.cameras) {
+    const m = ap.calibration_meta || {};
+    return {
+      kind: "profile",
+      label: "SOURCE: 机内档案",
+      cameras: ap.cameras,
+      wandPts: [],
+      initRms: m.init_reproj_rmse_px,
+      finalRms: m.mean_reproj_rmse_px,
+      wandMean: m.scale_mean_mm,
+      wandStd: m.scale_std_mm,
+      obsText: m.num_wand_frames ? `${m.num_wand_frames}f` : "PRESET",
+      summary: `${ap.profile_name}.json · ${ap.cameras.length} 机`,
+    };
+  }
+  return null;
+}
+
+function renderTopBar() {
+  const totalSlots = STATE.template.cameras.length;
+  const boundCnt = Object.keys(STATE.bindings).length;
+  const charucoCnt = STATE.captured_charuco_indices.length;
+  const charucoTotal = STATE.charuco_poses.length;
+  const wandFrames = STATE.total_wand_frames || 0;
+
+  $("teleRig").textContent = `${totalSlots}-CAM`;
+  $("teleUsb").textContent = `${boundCnt}/${totalSlots}`;
+  $("teleUsb").className = "tele-v" + (boundCnt === totalSlots ? " ok" : "");
+  $("teleCharuco").textContent = `${charucoCnt}/${charucoTotal}`;
+  $("teleCharuco").className = "tele-v" + (charucoCnt === charucoTotal ? " ok" : "");
+  $("teleWand").textContent = `${wandFrames} f`;
+  $("teleWand").className = "tele-v" + (wandFrames >= 40 ? " ok" : "");
+
+  const src = getOverviewSource();
+  if (src && src.finalRms != null) {
+    $("teleRms").textContent = `${Number(src.finalRms).toFixed(3)} px`;
+    $("teleRms").className = "tele-v " + (src.finalRms <= 0.5 ? "ok" : "amber");
+  } else {
+    $("teleRms").textContent = "--";
+    $("teleRms").className = "tele-v";
+  }
+
+  const mBtn = $("modeToggleBtn");
+  mBtn.textContent = STATE.is_simulated ? "VIRTUAL" : "HARDWARE";
+  mBtn.className = "mode-btn " + (STATE.is_simulated ? "sim" : "hw");
+  $("metaMode").textContent = STATE.is_simulated ? "VIRTUAL" : "V4L2 HW";
+
+  const sel = $("profileSelect");
+  sel.innerHTML = "";
+  STATE.profiles.forEach(p => {
+    const opt = document.createElement("option");
+    opt.value = p.profile_name;
+    opt.textContent = `${p.profile_name}.json${p.is_active ? " *" : ""}`;
+    if (p.is_active) opt.selected = true;
+    sel.appendChild(opt);
+  });
+}
+
+$("modeToggleBtn").addEventListener("click", async () => {
+  const nextMode = STATE.is_simulated ? "hardware" : "sim";
+  await api("/api/system/mode", "POST", { mode: nextMode, num_cameras: 6 });
+  await refreshAll();
+});
+
+$("profileSelect").addEventListener("change", async () => {
+  const name = $("profileSelect").value;
+  await api("/api/profiles/activate", "POST", { profile_name: name });
+  STATE.last_solve = null;
+  await refreshAll();
+});
+
+// ======================== THREE.JS SHARED HELPERS ========================
+function disposeObject3D(obj) {
+  obj.traverse(child => {
+    if (child.geometry) child.geometry.dispose();
+    if (child.material) {
+      if (Array.isArray(child.material)) child.material.forEach(m => { if (m.map) m.map.dispose(); m.dispose(); });
+      else { if (child.material.map) child.material.map.dispose(); child.material.dispose(); }
+    }
+  });
+}
+
+function makeCamSprite(text) {
+  const c = document.createElement("canvas");
+  c.width = 96; c.height = 44;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "rgba(20,20,20,0.88)";
+  ctx.fillRect(4, 4, 88, 36);
+  ctx.strokeStyle = "#ffbb00";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(4, 4, 88, 36);
+  ctx.fillStyle = "#ffbb00";
+  ctx.font = "bold 22px monospace";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, 48, 23);
+  const tex = new THREE.CanvasTexture(c);
+  const mat = new THREE.SpriteMaterial({ map: tex, depthTest: false });
+  const sp = new THREE.Sprite(mat);
+  sp.scale.set(0.36, 0.165, 1);
+  return sp;
+}
+
+
+function makeLabFloorTexture() {
+  const c = document.createElement("canvas");
+  c.width = 512; c.height = 512;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#26282b";
+  ctx.fillRect(0, 0, 512, 512);
+  // Subtle concrete tile grid
+  ctx.strokeStyle = "#2e3136";
+  ctx.lineWidth = 2;
+  for (let i = 0; i <= 512; i += 64) {
+    ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
+  }
+  // Center 3.2m x 3.2m dark anti-fatigue rubber mat (out of 7.2m -> ~228px)
+  const m0 = 142, ms = 228;
+  ctx.fillStyle = "#1c1e21";
+  ctx.fillRect(m0, m0, ms, ms);
+  // Subtle industrial amber/dark hazard border
+  ctx.strokeStyle = "#8a6b16";
+  ctx.lineWidth = 4;
+  ctx.strokeRect(m0, m0, ms, ms);
+  ctx.strokeStyle = "#2f3338";
+  ctx.lineWidth = 1;
+  for (let i = m0; i <= m0 + ms; i += 57) {
+    ctx.beginPath(); ctx.moveTo(i, m0); ctx.lineTo(i, m0 + ms); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(m0, i); ctx.lineTo(m0 + ms, i); ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function makeCharuco3DTexture() {
+  const c = document.createElement("canvas");
+  c.width = 250; c.height = 200;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#f0f0f0";
+  ctx.fillRect(0, 0, 250, 200);
+  const pad = 10, sq = 46;
+  for (let r = 0; r < 4; r++) {
+    for (let col = 0; col < 5; col++) {
+      const x = pad + col * sq, y = pad + r * sq;
+      if ((r + col) % 2 === 0) {
+        ctx.fillStyle = "#141414";
+        ctx.fillRect(x, y, sq, sq);
+      } else {
+        // Draw stylized ArUco marker inside white square
+        ctx.fillStyle = "#181818";
+        ctx.fillRect(x + 6, y + 6, sq - 12, sq - 12);
+        ctx.fillStyle = "#efefef";
+        ctx.fillRect(x + 12, y + 12, 8, 8);
+        if ((r * 5 + col) % 3 !== 0) ctx.fillRect(x + 22, y + 12, 8, 8);
+        if ((r + col * 2) % 2 === 0) ctx.fillRect(x + 14, y + 22, 14, 8);
+      }
+    }
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+function buildLabEnvironment() {
+  const lab = new THREE.Group();
+
+  // 1. Matte epoxy lab floor + capture mat
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(7.2, 7.2),
+    new THREE.MeshStandardMaterial({ map: makeLabFloorTexture(), roughness: 0.88, metalness: 0.05 })
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -0.004;
+  lab.add(floor);
+
+  // 2. Subtle back & left acoustic lab walls (never block front-right orbit)
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x232529, roughness: 0.92, metalness: 0.05 });
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(7.2, 3.2, 0.08), wallMat);
+  backWall.position.set(0, 1.6, -3.56);
+  const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.08, 3.2, 7.2), wallMat);
+  leftWall.position.set(-3.56, 1.6, 0);
+  lab.add(backWall, leftWall);
+
+  // Wall acoustic panel vertical ribs
+  const ribMat = new THREE.MeshStandardMaterial({ color: 0x2d3036, roughness: 0.85 });
+  for (let x = -3.0; x <= 3.0; x += 1.0) {
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.04, 3.1, 0.03), ribMat);
+    rib.position.set(x, 1.55, -3.51);
+    lab.add(rib);
+  }
+  // Baseboard trim
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x16171a, roughness: 0.8 });
+  const trimB = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.14, 0.04), trimMat);
+  trimB.position.set(0, 0.07, -3.51);
+  const trimL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.14, 7.2), trimMat);
+  trimL.position.set(-3.51, 0.07, 0);
+  lab.add(trimB, trimL);
+
+  // 3. Aluminum extrusion overhead truss rig (4 corner posts + ceiling perimeter)
+  const trussMat = new THREE.MeshStandardMaterial({ color: 0x626770, roughness: 0.42, metalness: 0.65 });
+  const postPos = [[-2.65, -2.65], [2.65, -2.65], [2.65, 2.65], [-2.65, 2.65]];
+  postPos.forEach(([px, pz]) => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, 3.12, 0.07), trussMat);
+    post.position.set(px, 1.56, pz);
+    lab.add(post);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.03, 0.22), trimMat);
+    foot.position.set(px, 0.015, pz);
+    lab.add(foot);
+  });
+  const beamH = 3.10;
+  const beamN = new THREE.Mesh(new THREE.BoxGeometry(5.38, 0.07, 0.07), trussMat); beamN.position.set(0, beamH, -2.65);
+  const beamS = new THREE.Mesh(new THREE.BoxGeometry(5.38, 0.07, 0.07), trussMat); beamS.position.set(0, beamH,  2.65);
+  const beamW = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 5.38), trussMat); beamW.position.set(-2.65, beamH, 0);
+  const beamE = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 5.38), trussMat); beamE.position.set( 2.65, beamH, 0);
+  lab.add(beamN, beamS, beamW, beamE);
+
+  // 4. Robotics Workbench along back wall (Z = -2.95)
+  const benchGroup = new THREE.Group();
+  const topMat = new THREE.MeshStandardMaterial({ color: 0x3b3e45, roughness: 0.72 });
+  const legMat = new THREE.MeshStandardMaterial({ color: 0x4b4f57, roughness: 0.5, metalness: 0.5 });
+  const bTop = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.05, 0.72), topMat);
+  bTop.position.set(-0.3, 0.82, -2.95);
+  benchGroup.add(bTop);
+  [[-1.4, -3.26], [0.8, -3.26], [-1.4, -2.64], [0.8, -2.64]].forEach(([lx, lz]) => {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.80, 0.05), legMat);
+    leg.position.set(lx, 0.40, lz);
+    benchGroup.add(leg);
+  });
+  // Dual monitors on workbench
+  const monFrameMat = new THREE.MeshStandardMaterial({ color: 0x181a1d, roughness: 0.5 });
+  const screenMat = new THREE.MeshStandardMaterial({ color: 0x22303c, emissive: 0x162430, emissiveIntensity: 0.6 });
+  [-0.78, -0.10].forEach(mx => {
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.34, 0.03), monFrameMat);
+    frame.position.set(mx, 1.08, -3.14);
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.30), screenMat);
+    scr.position.set(mx, 1.08, -3.122);
+    const stand = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, 0.05), legMat);
+    stand.position.set(mx, 0.89, -3.14);
+    benchGroup.add(frame, scr, stand);
+  });
+  // ARM edge compute box on workbench
+  const edgeBox = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 0.22), new THREE.MeshStandardMaterial({ color: 0x26292e, metalness: 0.5, roughness: 0.4 }));
+  edgeBox.position.set(0.45, 0.885, -2.95);
+  const edgeLed = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.015, 0.01), new THREE.MeshBasicMaterial({ color: 0xffbb00 }));
+  edgeLed.position.set(0.38, 0.89, -2.838);
+  benchGroup.add(edgeBox, edgeLed);
+  lab.add(benchGroup);
+
+  // 5. 19-inch Equipment / Battery Rack on left wall (X = -3.12)
+  const rack = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.68, 0.82), new THREE.MeshStandardMaterial({ color: 0x212327, roughness: 0.65, metalness: 0.3 }));
+  rack.position.set(-3.12, 0.84, -0.5);
+  lab.add(rack);
+  for (let u = 0; u < 5; u++) {
+    const led = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.02, 0.05), new THREE.MeshBasicMaterial({ color: u === 0 ? 0xffbb00 : 0x4c9f50 }));
+    led.position.set(-2.805, 1.48 - u * 0.24, -0.22);
+    lab.add(led);
+  }
+
+  return lab;
+}
+
+function createThreeContext(containerId, defaultCamPos = [4.9, 3.8, 5.1]) {
+  const wrap = $(containerId);
+  const w = wrap.clientWidth || 720, h = wrap.clientHeight || 400;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x181818);
+
+  const camera = new THREE.PerspectiveCamera(44, w / h, 0.05, 50);
+  camera.position.set(...defaultCamPos);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(w, h);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  const osd = wrap.querySelector(".vp-osd");
+  wrap.innerHTML = "";
+  wrap.appendChild(renderer.domElement);
+  if (osd) wrap.appendChild(osd);
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.target.set(0, 0.9, 0);
+  controls.enableDamping = true;
+
+  scene.add(new THREE.AmbientLight(0xffffff, 0.72));
+  const dirLight = new THREE.DirectionalLight(0xffffff, 0.85);
+  dirLight.position.set(4, 8, 5);
+  scene.add(dirLight);
+
+  const labGroup = buildLabEnvironment();
+  scene.add(labGroup);
+  scene.add(new THREE.AxesHelper(0.85));
+
+  // Floor-anchored 3.2 x 1.8 x 3.2 m capture volume (Y in [0.0, 1.8])
+  const volGeo = new THREE.BoxGeometry(3.2, 1.8, 3.2);
+  const volumeMesh = new THREE.LineSegments(
+    new THREE.EdgesGeometry(volGeo),
+    new THREE.LineBasicMaterial({ color: 0x666666, transparent: true, opacity: 0.65 })
+  );
+  volumeMesh.position.set(0, 0.9, 0);
+  scene.add(volumeMesh);
+
+  const rigGroup = new THREE.Group();
+  const frustumGroup = new THREE.Group();
+  const labelGroup = new THREE.Group();
+  const wandGroup = new THREE.Group();
+  const targetGroup = new THREE.Group();
+  scene.add(rigGroup, frustumGroup, labelGroup, wandGroup, targetGroup);
+
+  function animate() {
+    requestAnimationFrame(animate);
+    controls.update();
+    renderer.render(scene, camera);
+  }
+  animate();
+
+  return { scene, camera, renderer, controls, labGroup, volumeMesh, rigGroup, frustumGroup, labelGroup, wandGroup, targetGroup, defaultCamPos };
+}
+
+function populateRigInThree(ctx, cams, wandPts = []) {
+  [ctx.rigGroup, ctx.frustumGroup, ctx.labelGroup, ctx.wandGroup].forEach(g => {
+    disposeObject3D(g);
+    g.clear();
+  });
+
+  cams.forEach(c => {
+    const pos = new THREE.Vector3(...c.world_pos_m);
+    const R = c.R;
+    const m = new THREE.Matrix4().set(
+      R[0][0], R[1][0], R[2][0], pos.x,
+      R[0][1], R[1][1], R[2][1], pos.y,
+      R[0][2], R[1][2], R[2][2], pos.z,
+      0, 0, 0, 1
+    );
+
+    // Lit industrial camera chassis + lens barrel along +Z
+    const camNode = new THREE.Group();
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 0.11, 0.16),
+      new THREE.MeshStandardMaterial({ color: 0xb8b8b8, roughness: 0.45, metalness: 0.35 })
+    );
+    const lens = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.042, 0.048, 0.08, 16),
+      new THREE.MeshStandardMaterial({ color: 0x383838, roughness: 0.3, metalness: 0.6 })
+    );
+    lens.rotation.x = Math.PI / 2;
+    lens.position.z = 0.10;
+    camNode.add(body, lens);
+    camNode.position.copy(pos);
+    camNode.setRotationFromMatrix(m);
+    ctx.rigGroup.add(camNode);
+
+    // Sprite label above camera
+    const sp = makeCamSprite(c.id);
+    sp.position.set(pos.x, pos.y + 0.28, pos.z);
+    ctx.labelGroup.add(sp);
+
+    // Amber frustum wireframe
+    const d = 0.72, hw = 0.52, hh = 0.29;
+    const pts = [
+      new THREE.Vector3(0,0,0), new THREE.Vector3(-hw,-hh,d),
+      new THREE.Vector3(0,0,0), new THREE.Vector3( hw,-hh,d),
+      new THREE.Vector3(0,0,0), new THREE.Vector3( hw, hh,d),
+      new THREE.Vector3(0,0,0), new THREE.Vector3(-hw, hh,d),
+      new THREE.Vector3(-hw,-hh,d), new THREE.Vector3( hw,-hh,d),
+      new THREE.Vector3( hw,-hh,d), new THREE.Vector3( hw, hh,d),
+      new THREE.Vector3( hw, hh,d), new THREE.Vector3(-hw, hh,d),
+      new THREE.Vector3(-hw, hh,d), new THREE.Vector3(-hw,-hh,d),
+    ];
+    const fLine = new THREE.LineSegments(
+      new THREE.BufferGeometry().setFromPoints(pts),
+      new THREE.LineBasicMaterial({ color: 0xffbb00, transparent: true, opacity: 0.72 })
+    );
+    fLine.applyMatrix4(m);
+    ctx.frustumGroup.add(fLine);
+  });
+
+  if (wandPts && wandPts.length) {
+    const segPts = [];
+    wandPts.forEach(([a, b]) => segPts.push(new THREE.Vector3(...a), new THREE.Vector3(...b)));
+    ctx.wandGroup.add(new THREE.LineSegments(
+      new THREE.BufferGeometry().setFromPoints(segPts),
+      new THREE.LineBasicMaterial({ color: 0x8ea3b0, transparent: true, opacity: 0.55 })
+    ));
+  }
+}
+
+// ======================== PAGE 1: OVERVIEW / 3D ========================
+function renderOverviewStep() {
+  if (!mainThree) mainThree = createThreeContext("threeWrap", [4.9, 3.8, 5.1]);
+  const src = getOverviewSource();
+  if (!src) return;
+
+  $("overviewSourceTag").textContent = src.label;
+  $("overviewSourceTag").className = "tag " + (src.kind === "session" ? "tag-amber" : "tag-ok");
+  $("overviewSummary").textContent = src.summary;
+
+  $("kpiInitRms").textContent = src.initRms != null ? `${Number(src.initRms).toFixed(3)} px` : "--";
+  $("kpiFinalRms").textContent = src.finalRms != null ? `${Number(src.finalRms).toFixed(3)} px` : "--";
+  $("kpiWandLen").textContent = (src.wandMean != null && src.wandStd != null)
+    ? `${Number(src.wandMean).toFixed(2)} ± ${Number(src.wandStd).toFixed(3)}`
+    : "250.00 mm";
+  $("kpiObs").textContent = src.obsText;
+
+  const tb = $("solveTableBody");
+  tb.innerHTML = "";
+  src.cameras.forEach(c => {
+    const rms = c.reproj_rmse_px != null ? Number(c.reproj_rmse_px) : 0;
+    const ok = rms <= 0.5;
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td class="mono" style="font-weight:600;color:#f0f0f0">${c.id}</td>
+      <td class="num">${c.world_pos_m[0].toFixed(3)}</td>
+      <td class="num">${c.world_pos_m[1].toFixed(3)}</td>
+      <td class="num">${c.world_pos_m[2].toFixed(3)}</td>
+      <td class="num">${c.K[0][0].toFixed(1)}</td>
+      <td class="num">${c.dist[0].toFixed(4)}</td>
+      <td class="num" style="color:${ok ? '#8ad68e' : '#f0c46c'};font-weight:600">${rms.toFixed(3)}</td>
+      <td style="text-align:right"><span class="tag ${ok ? 'tag-ok' : 'tag-warn'}">${ok ? 'PASS' : 'CHECK'}</span></td>`;
+    tb.appendChild(tr);
+  });
+
+  populateRigInThree(mainThree, src.cameras, src.wandPts);
+  applyLayerToggles();
+}
+
+function applyLayerToggles() {
+  if (!mainThree) return;
+  mainThree.frustumGroup.visible = $("chkFrustums").checked;
+  mainThree.labelGroup.visible = $("chkLabels").checked;
+  mainThree.wandGroup.visible = $("chkWand").checked;
+  mainThree.volumeMesh.visible = $("chkVolume").checked;
+  if (mainThree.labGroup) mainThree.labGroup.visible = $("chkLab").checked;
+}
+["chkFrustums", "chkLabels", "chkWand", "chkVolume", "chkLab"].forEach(id => $(id).addEventListener("change", applyLayerToggles));
+$("resetViewBtn").addEventListener("click", () => {
+  if (!mainThree) return;
+  mainThree.camera.position.set(...mainThree.defaultCamPos);
+  mainThree.controls.target.set(0, 0.9, 0);
+  mainThree.controls.update();
+});
+
+// ======================== PAGE 2: RIG & USB ========================
+function renderStep2Rig() {
+  document.querySelectorAll(".tpl-btn").forEach(b => b.classList.toggle("active", b.dataset.tpl === STATE.template_id));
+  $("autoBindBtn").style.display = STATE.is_simulated ? "inline-flex" : "none";
+
+  const slots = STATE.template.cameras;
+  if (!slots.find(s => s.id === selectedSlot)) selectedSlot = slots[0].id;
+  $("selSlotLabel").textContent = selectedSlot;
+  $("bindCountLabel").textContent = `${Object.keys(STATE.bindings).length} / ${slots.length}`;
+
+  const svg = $("rigSvg");
+  let gridLines = "";
+  for (let gx = 20; gx < 420; gx += 20) gridLines += `<line x1="${gx}" y1="0" x2="${gx}" y2="340" stroke="#222" stroke-width="1"/>`;
+  for (let gy = 20; gy < 340; gy += 20) gridLines += `<line x1="0" y1="${gy}" x2="420" y2="${gy}" stroke="#222" stroke-width="1"/>`;
+
+  let sHtml = `
+    ${gridLines}
+    <rect x="90" y="68" width="240" height="204" fill="#1e1e1e" stroke="#555" stroke-dasharray="5 3" stroke-width="1.2"/>
+    <line x1="210" y1="170" x2="255" y2="170" stroke="#b34a4a" stroke-width="1.4"/>
+    <text x="260" y="173" fill="#b34a4a" font-size="10" font-family="monospace">+X</text>
+    <line x1="210" y1="170" x2="210" y2="215" stroke="#4a7eb3" stroke-width="1.4"/>
+    <text x="214" y="220" fill="#4a7eb3" font-size="10" font-family="monospace">+Z</text>
+    <text x="210" y="84" text-anchor="middle" fill="#6f6f6f" font-size="10" font-family="monospace">3.2 × 3.2 m</text>
+  `;
+  slots.forEach(s => {
+    const x = s.ui_schematic_xy[0] * 420;
+    const y = s.ui_schematic_xy[1] * 340;
+    const bound = Boolean(STATE.bindings[s.id]);
+    const isSel = s.id === selectedSlot;
+    const strokeCol = isSel ? "#ffbb00" : (bound ? "#4c9f50" : "#666666");
+    const fillCol = isSel ? "#382f15" : (bound ? "#1f2e20" : "#242424");
+    const textCol = isSel ? "#ffbb00" : (bound ? "#b8e0ba" : "#b0b0b0");
+    const dx = 210 - x, dy = 170 - y;
+    const len = Math.hypot(dx, dy) || 1;
+    const tx = x + (dx / len) * 34, ty = y + (dy / len) * 34;
+    sHtml += `
+      <g class="slot-node" data-slot="${s.id}">
+        <line x1="${x}" y1="${y}" x2="210" y2="170" stroke="#353535" stroke-dasharray="2 3" stroke-width="1"/>
+        <line x1="${x}" y1="${y}" x2="${tx}" y2="${ty}" stroke="${strokeCol}" stroke-width="1.5"/>
+        <rect x="${x - 18}" y="${y - 13}" width="36" height="26" rx="2" fill="${fillCol}" stroke="${strokeCol}" stroke-width="${isSel ? 2 : 1.4}"/>
+        <text x="${x}" y="${y + 4}" text-anchor="middle" fill="${textCol}" font-size="11.5" font-weight="700" font-family="monospace">${s.id}</text>
+      </g>`;
+  });
+  svg.innerHTML = sHtml;
+  svg.querySelectorAll(".slot-node").forEach(n => n.addEventListener("click", () => {
+    selectedSlot = n.dataset.slot;
+    renderStep2Rig();
+  }));
+
+  const tbody = $("deviceList");
+  tbody.innerHTML = "";
+  const ts = Date.now();
+  DEVICES.forEach(d => {
+    const boundSlot = Object.keys(STATE.bindings).find(k => STATE.bindings[k] === d.device_id);
+    const tr = document.createElement("tr");
+    let actionsHtml = "";
+    if (boundSlot === selectedSlot) {
+      actionsHtml = `
+        <button class="bf-btn bf-btn-ok" disabled style="height:22px;padding:0 7px;font-size:10.5px">已绑 ${selectedSlot}</button>
+        <button class="bf-btn" data-unbind="${boundSlot}" style="height:22px;padding:0 7px;font-size:10.5px;margin-left:4px">解绑</button>`;
+    } else if (boundSlot) {
+      actionsHtml = `
+        <button class="bf-btn bf-btn-warn" data-bind="1" title="将从 ${boundSlot} 移至 ${selectedSlot}" style="height:22px;padding:0 7px;font-size:10.5px">换绑至 ${selectedSlot}</button>
+        <button class="bf-btn" data-unbind="${boundSlot}" style="height:22px;padding:0 7px;font-size:10.5px;margin-left:4px">解绑</button>`;
+    } else {
+      actionsHtml = `<button class="bf-btn" data-bind="1" style="height:22px;padding:0 8px;font-size:10.5px">绑定 ${selectedSlot}</button>`;
+    }
+
+    tr.innerHTML = `
+      <td><img class="dev-thumb" src="/api/preview?device_id=${encodeURIComponent(d.device_id)}&width=240&t=${ts}" alt="${d.name}"/></td>
+      <td>
+        <div style="font-weight:600;color:#e4e4e4">${d.name}</div>
+        <div class="mono" style="font-size:10.5px;color:var(--text-dim);margin-top:2px">${d.usb_by_path}</div>
+      </td>
+      <td>${boundSlot ? `<span class="tag tag-ok">${boundSlot}</span>` : `<span class="tag">--</span>`}</td>
+      <td style="text-align:right;white-space:nowrap">${actionsHtml}</td>`;
+
+    const bindBtn = tr.querySelector("[data-bind]");
+    if (bindBtn) {
+      bindBtn.addEventListener("click", async () => {
+        await api("/api/bind", "POST", { slot_id: selectedSlot, device_id: d.device_id });
+        const idx = slots.findIndex(s => s.id === selectedSlot);
+        if (idx >= 0 && idx + 1 < slots.length) selectedSlot = slots[idx + 1].id;
+        await refreshAll();
+      });
+    }
+    const unbindBtn = tr.querySelector("[data-unbind]");
+    if (unbindBtn) {
+      unbindBtn.addEventListener("click", async () => {
+        await api("/api/unbind", "POST", { slot_id: unbindBtn.dataset.unbind });
+        await refreshAll();
+      });
+    }
+    tbody.appendChild(tr);
+  });
+}
+
+document.querySelectorAll(".tpl-btn").forEach(b => b.addEventListener("click", async () => {
+  await api("/api/template", "POST", { template_id: b.dataset.tpl });
+  await refreshAll();
+}));
+$("autoBindBtn").addEventListener("click", async () => { await api("/api/bind/auto_sim", "POST"); await refreshAll(); });
+$("refreshDevBtn").addEventListener("click", refreshAll);
+
+// ======================== PAGE 3: CHARUCO ========================
+function renderCharucoStep() {
+  const poses = STATE.charuco_poses;
+  const idx = STATE.current_charuco_pose;
+  const p = poses[idx];
+  $("poseTitle").textContent = p.title;
+  const isDone = STATE.captured_charuco_indices.includes(idx);
+  $("poseMetaTag").className = "tag " + (isDone ? "tag-ok" : "tag-amber");
+  $("poseMetaTag").textContent = isDone ? "CAPTURED" : "PENDING";
+
+  const pills = $("posePills");
+  pills.innerHTML = "";
+  poses.forEach(po => {
+    const btn = document.createElement("button");
+    const done = STATE.captured_charuco_indices.includes(po.index);
+    btn.className = "pose-tab" + (po.index === idx ? " active" : "") + (done ? " ok" : "");
+    btn.innerHTML = `<span class="pose-dot"></span>P${po.index + 1}`;
+    btn.addEventListener("click", async () => {
+      await api("/api/charuco/select_pose", "POST", { pose_index: po.index });
+      await refreshAll();
+    });
+    pills.appendChild(btn);
+  });
+
+  const grid = $("charucoPreviewGrid");
+  grid.innerHTML = "";
+  const ts = Date.now();
+  Object.entries(STATE.bindings).sort().forEach(([slotId, devId]) => {
+    const shortDev = devId.split("/").pop().replace("-video-index0", "");
+    const div = document.createElement("div");
+    div.className = "cam-tile";
+    div.innerHTML = `
+      <img src="/api/preview?device_id=${encodeURIComponent(devId)}&overlay=charuco&width=420&t=${ts}" />
+      <div class="cam-osd"><strong>${slotId}</strong><span>${shortDev}</span></div>`;
+    grid.appendChild(div);
+  });
+}
+
+$("captureCharucoBtn").addEventListener("click", async () => {
+  const idx = STATE.current_charuco_pose;
+  $("charucoStatus").textContent = `采集中 P${idx + 1}...`;
+  const res = await api("/api/charuco/capture", "POST", { pose_index: idx });
+  $("charucoStatus").textContent = res.ok ? `P${idx + 1} OK (${res.valid_cams} 机)` : `P${idx + 1} 不足 (${res.valid_cams} 机)`;
+  if (res.ok && idx + 1 < STATE.charuco_poses.length) {
+    await api("/api/charuco/select_pose", "POST", { pose_index: idx + 1 });
+  }
+  await refreshAll();
+});
+
+$("initCharucoBtn").addEventListener("click", async () => {
+  try {
+    const res = await api("/api/charuco/init", "POST");
+    $("charucoStatus").textContent = `初值就绪: ${res.registered_cams.join(",")}`;
+    await refreshAll();
+    goStep(4);
+  } catch (e) { $("charucoStatus").textContent = "错误: " + e.message; }
+});
+
+// ======================== PAGE 4: WAND BA ========================
+function renderBAStep() {
+  const tbody = $("baPhaseCards");
+  tbody.innerHTML = "";
+  STATE.ba_phases.forEach((ph, i) => {
+    const cnt = STATE.ba_phase_counts[ph.index] || 0;
+    const pct = Math.min(100, Math.round((cnt / ph.target_frames) * 100));
+    const ok = cnt >= ph.target_frames;
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td style="font-weight:600;color:#ececec;white-space:nowrap">${PHASE_NAMES[i] || ph.title}</td>
+      <td class="mono" style="color:var(--text-dim);font-size:11.5px;white-space:nowrap">${PHASE_ZONES[i] || ph.instruction}</td>
+      <td><div class="prog-track"><div class="prog-fill ${ok ? 'ok' : ''}" style="width:${pct}%"></div></div></td>
+      <td class="num"><span class="${ok ? 'tag tag-ok' : 'tag'}">${cnt} / ${ph.target_frames}</span></td>
+      <td style="text-align:right">
+        <button class="bf-btn ${ok ? 'bf-btn-ok' : ''}" style="height:23px;padding:0 9px;font-size:11px" data-phase="${ph.index}">${ok ? '补采' : '采集'}</button>
+      </td>`;
+    tr.querySelector("button").addEventListener("click", async () => {
+      $("baCaptureStatus").textContent = `采集中...`;
+      const res = await api("/api/ba/capture_phase", "POST", { phase_index: ph.index });
+      $("baCaptureStatus").textContent = `+${res.added_frames} f (累计 ${res.total_wand_frames} f)`;
+      await refreshAll();
+    });
+    tbody.appendChild(tr);
+  });
+}
+
+$("runBABtn").addEventListener("click", async () => {
+  $("baCaptureStatus").textContent = "BA 求解中...";
+  try {
+    const res = await api("/api/ba/solve", "POST");
+    STATE.last_solve = res;
+    $("baCaptureStatus").textContent = `收敛 ${res.init_reproj_rmse_px.toFixed(3)} → ${res.mean_reproj_rmse_px.toFixed(3)} px · 棒长 ${res.wand_recovered_mean_mm.toFixed(2)} mm`;
+    await refreshAll();
+    goStep(1);
+  } catch (e) { $("baCaptureStatus").textContent = "失败: " + e.message; }
+});
+
+// ======================== PAGE 5: VIRTUAL SCENE CONTROLLER ========================
+async function renderSimStep() {
+  if (!STATE.is_simulated) {
+    $("simModeTag").textContent = "HARDWARE MODE";
+    $("simStatusMsg").textContent = "当前为物理硬件模式，点击顶栏 HARDWARE 可切回虚拟仿真测试";
+    return;
+  }
+  $("simModeTag").textContent = "VIRTUAL ACTIVE";
+  if (!simThree) simThree = createThreeContext("simThreeWrap", [4.6, 3.5, 4.8]);
+  const src = getOverviewSource();
+  if (src) populateRigInThree(simThree, src.cameras, []);
+
+  const res = await api("/api/sim/scene");
+  simState = res.scene;
+  simVis = res.visibility;
+  syncCamParamsUI();
+  syncSimUI();
+}
+
+function syncSimUI() {
+  if (!simState) return;
+  const obj = simState.object_type;
+  document.querySelectorAll(".sim-obj-btn").forEach(b => b.classList.toggle("active", b.dataset.obj === obj));
+  $("simTargetReadout").textContent = obj === "charuco" ? "BOARD 70×56 cm (5×4)" : "WAND 250.0 mm RIGID";
+  $("simFeedNote").textContent = `OVERLAY: ${obj.toUpperCase()}`;
+  $("simNoiseChk").checked = Boolean(simState.noise_enabled);
+
+  const p = simState.pose || { x: 0, y: 0.65, z: 0, roll_deg: 0, pitch_deg: -15, yaw_deg: 0 };
+  const map = [["X", p.x], ["Y", p.y], ["Z", p.z], ["Roll", p.roll_deg], ["Pitch", p.pitch_deg], ["Yaw", p.yaw_deg]];
+  map.forEach(([k, v]) => {
+    $("sl" + k).value = v;
+    $("num" + k).value = Number(v).toFixed(k.length === 1 ? 2 : 0);
+  });
+
+  // Populate preset selector matching active object
+  const sel = $("simPresetSelect");
+  const prevVal = sel.value;
+  sel.innerHTML = "";
+  const list = obj === "charuco"
+    ? STATE.charuco_poses.map(x => ({ id: x.id, label: `P${x.index + 1} · ${x.title.split("·")[1] || x.title}` }))
+    : STATE.ba_phases.map((x, i) => ({ id: x.id, label: PHASE_NAMES[i] || x.title }));
+  list.forEach(item => {
+    const o = document.createElement("option");
+    o.value = item.id;
+    o.textContent = item.label;
+    sel.appendChild(o);
+  });
+  if (list.some(x => x.id === prevVal)) sel.value = prevVal;
+
+  // Render live 3D target mesh inside simThree
+  if (simThree) {
+    disposeObject3D(simThree.targetGroup);
+    simThree.targetGroup.clear();
+    if (obj === "charuco" && simState.board_corners_3d) {
+      const pts = simState.board_corners_3d.map(c => new THREE.Vector3(...c));
+      const geom = new THREE.BufferGeometry().setFromPoints([pts[0], pts[1], pts[2], pts[0], pts[2], pts[3]]);
+      geom.setAttribute("uv", new THREE.Float32BufferAttribute([0,1, 1,1, 1,0, 0,1, 1,0, 0,0], 2));
+      geom.computeVertexNormals();
+      const mesh = new THREE.Mesh(geom, new THREE.MeshStandardMaterial({ map: makeCharuco3DTexture(), side: THREE.DoubleSide, roughness: 0.55 }));
+      const outline = new THREE.LineLoop(
+        new THREE.BufferGeometry().setFromPoints(pts),
+        new THREE.LineBasicMaterial({ color: 0xffbb00 })
+      );
+      simThree.targetGroup.add(mesh, outline);
+    } else if (obj === "wand" && simState.wand_endpoints_3d) {
+      const [a, b] = simState.wand_endpoints_3d.map(c => new THREE.Vector3(...c));
+      const dir = new THREE.Vector3().subVectors(b, a);
+      const len = dir.length();
+      const mid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
+      const cyl = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.009, 0.009, len, 12),
+        new THREE.MeshStandardMaterial({ color: 0x303338, roughness: 0.35, metalness: 0.7 })
+      );
+      cyl.position.copy(mid);
+      cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+      const spGeo = new THREE.SphereGeometry(0.030, 18, 18);
+      const spMat = new THREE.MeshStandardMaterial({ color: 0xf4f4f4, emissive: 0xffbb00, emissiveIntensity: 0.55, roughness: 0.3 });
+      const sA = new THREE.Mesh(spGeo, spMat); sA.position.copy(a);
+      const sB = new THREE.Mesh(spGeo, spMat); sB.position.copy(b);
+      simThree.targetGroup.add(cyl, sA, sB);
+    }
+  }
+
+  // Visibility grid
+  if (simVis) {
+    $("simVisSummary").textContent = `${simVis.visible_cams} / ${simVis.total_cams} 可见`;
+    const vg = $("simVisGrid");
+    vg.innerHTML = "";
+    Object.entries(simVis.per_cam).sort().forEach(([cid, cnt]) => {
+      const ok = (obj === "charuco" && cnt >= 6) || (obj === "wand" && cnt === 2);
+      const div = document.createElement("div");
+      div.className = "vis-cell" + (ok ? " ok" : "");
+      div.innerHTML = `<span>${cid}</span><span>${cnt} ${simVis.unit}</span>`;
+      vg.appendChild(div);
+    });
+  }
+
+  // 6-camera live thumbnail bar
+  const grid = $("simCamGrid");
+  grid.innerHTML = "";
+  const ts = Date.now();
+  const pairs = Object.keys(STATE.bindings).length
+    ? Object.entries(STATE.bindings).sort()
+    : DEVICES.map(d => [d.hint_slot || d.name, d.device_id]);
+  pairs.forEach(([slotId, devId]) => {
+    const cnt = simVis && simVis.per_cam[slotId] != null ? `${simVis.per_cam[slotId]} ${simVis.unit}` : "--";
+    const div = document.createElement("div");
+    div.className = "cam-tile";
+    div.innerHTML = `
+      <img src="/api/preview?device_id=${encodeURIComponent(devId)}&overlay=${obj}&width=320&t=${ts}" />
+      <div class="cam-osd"><strong>${slotId}</strong><span>${cnt}</span></div>`;
+    grid.appendChild(div);
+  });
+}
+
+async function pushSimPose(overrideObj = null) {
+  const payload = {
+    object_type: overrideObj || (simState ? simState.object_type : "charuco"),
+    pose: {
+      x: parseFloat($("numX").value),
+      y: parseFloat($("numY").value),
+      z: parseFloat($("numZ").value),
+      roll_deg: parseFloat($("numRoll").value),
+      pitch_deg: parseFloat($("numPitch").value),
+      yaw_deg: parseFloat($("numYaw").value),
+    },
+    noise_enabled: $("simNoiseChk").checked,
+    auto_sweep: { enabled: false },
+  };
+  const res = await api("/api/sim/scene", "POST", payload);
+  simState = res.scene;
+  simVis = res.visibility;
+  syncSimUI();
+}
+
+function scheduleSimPush() {
+  if (simDebounce) clearTimeout(simDebounce);
+  simDebounce = setTimeout(() => pushSimPose(), 80);
+}
+
+["X", "Y", "Z", "Roll", "Pitch", "Yaw"].forEach(k => {
+  $("sl" + k).addEventListener("input", () => { $("num" + k).value = $("sl" + k).value; scheduleSimPush(); });
+  $("num" + k).addEventListener("change", () => { $("sl" + k).value = $("num" + k).value; pushSimPose(); });
+});
+
+document.querySelectorAll(".sim-obj-btn").forEach(b => b.addEventListener("click", async () => {
+  if (sweepTimer) { clearInterval(sweepTimer); sweepTimer = null; }
+  const targetObj = b.dataset.obj;
+  const res = await api("/api/sim/scene", "POST", { object_type: targetObj });
+  simState = res.scene;
+  simVis = res.visibility;
+  syncSimUI();
+}));
+
+$("simNoiseChk").addEventListener("change", () => pushSimPose());
+$("simResetPoseBtn").addEventListener("click", async () => {
+  const obj = simState ? simState.object_type : "charuco";
+  const def = obj === "charuco"
+    ? { x: 0, y: 0.65, z: 0, roll_deg: 0, pitch_deg: -15, yaw_deg: 0 }
+    : { x: 0, y: 1.00, z: 0, roll_deg: 0, pitch_deg: 18, yaw_deg: 25 };
+  const res = await api("/api/sim/scene", "POST", { object_type: obj, pose: def });
+  simState = res.scene;
+  simVis = res.visibility;
+  syncSimUI();
+});
+
+$("simApplyPresetBtn").addEventListener("click", async () => {
+  const preset_id = $("simPresetSelect").value;
+  const res = await api("/api/sim/scene", "POST", { preset_id });
+  simState = res.scene;
+  simVis = res.visibility;
+  syncSimUI();
+});
+
+$("simAutoSweepBtn").addEventListener("click", async () => {
+  if (sweepTimer) {
+    clearInterval(sweepTimer);
+    sweepTimer = null;
+    $("simAutoSweepBtn").classList.remove("bf-btn-ok");
+    return;
+  }
+  $("simAutoSweepBtn").classList.add("bf-btn-ok");
+  const tick = async () => {
+    const res = await api("/api/sim/scene", "POST", { auto_sweep: { enabled: true, phase_index: 1, speed_hz: 1.0 } });
+    simState = res.scene;
+    simVis = res.visibility;
+    syncSimUI();
+  };
+  await tick();
+  sweepTimer = setInterval(tick, 700);
+});
+
+$("simCapturePoseBtn").addEventListener("click", async () => {
+  try {
+    const res = await api("/api/sim/scene/capture", "POST");
+    $("simStatusMsg").textContent = res.ok
+      ? `已采入 (${res.mode} · ${res.valid_cams} 机共视)`
+      : `采入失败: ${res.detail || "共视不足"}`;
+    await refreshAll();
+  } catch (e) { $("simStatusMsg").textContent = "错误: " + e.message; }
+});
+
+
+// Inspector tabs (6-DOF Pose vs Camera Params)
+document.querySelectorAll(".insp-tab").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const k = btn.dataset.insp;
+    document.querySelectorAll(".insp-tab").forEach(b => b.classList.toggle("active", b.dataset.insp === k));
+    document.querySelectorAll(".insp-pane").forEach(p => p.classList.toggle("active", p.id === "insp-" + k));
+    if (k === "cam") syncCamParamsUI();
+  });
+});
+
+let camParamDebounce = null;
+function syncCamParamsUI() {
+  if (!STATE || !STATE.camera_params) return;
+  const sel = $("camParamTarget");
+  const prev = sel.value || "ALL";
+  sel.innerHTML = '<option value="ALL">全部相机 (ALL)</option>';
+  DEVICES.forEach(d => {
+    const slot = Object.keys(STATE.bindings).find(k => STATE.bindings[k] === d.device_id) || d.hint_slot || "";
+    const opt = document.createElement("option");
+    opt.value = d.device_id;
+    opt.textContent = `${slot ? slot + " · " : ""}${d.name.split(" (")[0]}`;
+    sel.appendChild(opt);
+  });
+  if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+
+  const target = sel.value;
+  const firstDev = DEVICES.length ? DEVICES[0].device_id : null;
+  const p = (target === "ALL" ? STATE.camera_params[firstDev] : STATE.camera_params[target]) || {
+    exposure_ms: 4.0, gain_db: 4.0, gamma: 1.0, ir_threshold: 60, fps: 120
+  };
+  $("slExp").value = p.exposure_ms; $("numExp").value = Number(p.exposure_ms).toFixed(1);
+  $("slGain").value = p.gain_db; $("numGain").value = Number(p.gain_db).toFixed(0);
+  $("slGamma").value = p.gamma; $("numGamma").value = Number(p.gamma).toFixed(2);
+  $("slThresh").value = p.ir_threshold; $("numThresh").value = p.ir_threshold;
+  $("selFps").value = String(p.fps);
+  $("camParamNote").textContent = `生效: ${Number(p.exposure_ms).toFixed(1)}ms · ${Number(p.gain_db).toFixed(0)}dB · γ${Number(p.gamma).toFixed(2)} · TH ${p.ir_threshold} · ${p.fps}fps`;
+}
+
+async function pushCamParams(reset = false) {
+  const target = $("camParamTarget").value || "ALL";
+  const body = reset ? { device_id: target, reset: true } : {
+    device_id: target,
+    exposure_ms: parseFloat($("numExp").value),
+    gain_db: parseFloat($("numGain").value),
+    gamma: parseFloat($("numGamma").value),
+    ir_threshold: parseInt($("numThresh").value, 10),
+    fps: parseInt($("selFps").value, 10),
+  };
+  const res = await api("/api/cameras/params", "POST", body);
+  if (res.visibility) simVis = res.visibility;
+  STATE = await api("/api/state");
+  syncCamParamsUI();
+  syncSimUI();
+}
+
+function scheduleCamParamPush() {
+  if (camParamDebounce) clearTimeout(camParamDebounce);
+  camParamDebounce = setTimeout(() => pushCamParams(false), 90);
+}
+
+[["Exp","1"], ["Gain","0"], ["Gamma","2"], ["Thresh","0"]].forEach(([k]) => {
+  $("sl" + k).addEventListener("input", () => { $("num" + k).value = $("sl" + k).value; scheduleCamParamPush(); });
+  $("num" + k).addEventListener("change", () => { $("sl" + k).value = $("num" + k).value; pushCamParams(false); });
+});
+$("selFps").addEventListener("change", () => pushCamParams(false));
+$("camParamTarget").addEventListener("change", syncCamParamsUI);
+$("camParamResetBtn").addEventListener("click", () => pushCamParams(true));
+
+// ======================== PAGE 6: PROFILES ========================
+function renderProfilesTable() {
+  const tb = $("profileTableBody");
+  tb.innerHTML = "";
+  STATE.profiles.forEach(p => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td class="mono" style="color:#f0f0f0;font-weight:600">${p.profile_name}.json</td>
+      <td class="mono">${p.rig_template}</td>
+      <td class="num">${p.num_cameras}</td>
+      <td class="num">${Number(p.mean_reproj_rmse_px).toFixed(3)} px</td>
+      <td>${p.is_standard_preset ? "预设" : "实测"}</td>
+      <td>${p.is_active ? '<span class="tag tag-ok">ACTIVE</span>' : '<span class="tag">STORED</span>'}</td>
+      <td style="text-align:right;white-space:nowrap">
+        <button class="bf-btn ${p.is_active ? 'bf-btn-ok' : ''}" style="height:22px;padding:0 8px;font-size:11px;margin-right:4px">${p.is_active ? '当前' : '激活'}</button>
+        <a class="bf-btn" style="height:22px;padding:0 8px;font-size:11px" href="/api/profiles/${encodeURIComponent(p.profile_name)}" download="${p.profile_name}.json">导出</a>
+      </td>`;
+    tr.querySelector("button").addEventListener("click", async () => {
+      await api("/api/profiles/activate", "POST", { profile_name: p.profile_name });
+      STATE.last_solve = null;
+      await refreshAll();
+      goStep(1);
+    });
+    tb.appendChild(tr);
+  });
+}
+
+$("saveProfileBtn").addEventListener("click", async () => {
+  const name = $("profileNameInput").value.trim() || "lab_calibrated";
+  try {
+    await api("/api/profiles/save", "POST", { profile_name: name, set_active: true });
+    $("saveStatus").textContent = `已保存 ${name}.json`;
+    await refreshAll();
+  } catch (e) { $("saveStatus").textContent = "失败: " + e.message; }
+});
+
+refreshAll();
+</script>
+</body>
+</html>
