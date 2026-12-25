@@ -114,18 +114,40 @@ exec "$VENV_DIR/bin/python" "$INSTALL_DIR/run_app.py" "\$@"
 EOF
 chmod +x "$LAUNCHER"
 
+# Also link into /usr/local/bin when possible so `arm-mocap-calib` works immediately without reloading PATH
+GLOBAL_LINK="/usr/local/bin/arm-mocap-calib"
+LINKED_GLOBAL=0
+if [[ -w "/usr/local/bin" ]]; then
+  ln -sf "$LAUNCHER" "$GLOBAL_LINK" && LINKED_GLOBAL=1
+elif command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
+  sudo ln -sf "$LAUNCHER" "$GLOBAL_LINK" && LINKED_GLOBAL=1
+fi
+
+# Persist BIN_DIR in shell rc if not already on PATH
+if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
+  for rc in "$HOME/.bashrc" "$HOME/.zshrc" "$HOME/.profile"; do
+    if [[ -f "$rc" ]] && ! grep -Fq "$BIN_DIR" "$rc"; then
+      printf '\nexport PATH="%s:$PATH"\n' "$BIN_DIR" >> "$rc"
+    fi
+  done
+fi
+
 echo "[5/5] Installed launcher: $LAUNCHER"
+if [[ "$LINKED_GLOBAL" -eq 1 ]]; then
+  echo "      Global symlink:     $GLOBAL_LINK"
+fi
 echo ""
 echo "Installation complete!"
-echo "  Run (Virtual 6-cam Lab Mode):  $LAUNCHER --mode virtual --port $PORT"
-echo "  Run (Physical USB UVC Mode):   $LAUNCHER --mode hardware --port $PORT"
-echo "  Run E2E self-test:             $VENV_DIR/bin/python $INSTALL_DIR/tests/test_e2e_calibration.py"
-
-if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
-  echo ""
-  echo "Tip: Add $BIN_DIR to your PATH:"
-  echo "  export PATH=\"$BIN_DIR:\$PATH\""
+if [[ "$LINKED_GLOBAL" -eq 1 ]] || [[ ":$PATH:" == *":$BIN_DIR:"* ]]; then
+  echo "  Run (Virtual 6-cam Lab Mode):  arm-mocap-calib --mode virtual --port $PORT"
+  echo "  Run (Physical USB UVC Mode):   arm-mocap-calib --mode hardware --port $PORT"
+else
+  echo "  Run now (without reloading shell):"
+  echo "    $LAUNCHER --mode virtual --port $PORT"
+  echo "  Or reload PATH first:"
+  echo "    export PATH=\"$BIN_DIR:\$PATH\" && arm-mocap-calib --mode virtual --port $PORT"
 fi
+echo "  Run E2E self-test:             $VENV_DIR/bin/python $INSTALL_DIR/tests/test_e2e_calibration.py"
 
 if [[ "$AUTO_START" -eq 1 ]]; then
   echo ""
