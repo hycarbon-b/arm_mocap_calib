@@ -1,0 +1,226 @@
+{
+  "sensor_native": [
+    1280,
+    1080
+  ],
+  "rig_template": "6cam_ceiling_3.2m",
+  "wand_length_mm": 250.0,
+  "usb2_usable_limit_mbps": 384.0,
+  "usb2_safe_margin_mbps": 320.0,
+  "levels": [
+    {
+      "factor": 1.0,
+      "label": "1× (1280×1080 原生)",
+      "resolution": [
+        1280,
+        1080
+      ],
+      "megapixels": 1.382,
+      "pixel_ratio_pct": 100.0,
+      "wand_valid_frames": 54,
+      "wand_avg_cams_visible": 5.83,
+      "mjpg_charuco_kb": 87.1,
+      "mjpg_ir_kb": 50.2,
+      "usb6_charuco_30fps_mbps": 128.4,
+      "usb6_charuco_60fps_mbps": 256.9,
+      "usb6_ir_60fps_mbps": 148.1,
+      "usb6_ir_120fps_mbps": 296.1,
+      "fits_single_usb2_ir120": true,
+      "decode_blob_ms_per_cam": 5.05,
+      "ba_solve_time_s": 5.19,
+      "protocol_a_uniform": {
+        "status": "OK",
+        "charuco_valid_poses": 7,
+        "charuco_total_corners": 438,
+        "final_reproj_px": 0.229,
+        "final_reproj_native_eq_px": 0.229,
+        "wand_mean_mm": 249.858,
+        "wand_std_mm": 0.088,
+        "gt_pos_err_mm": 9.95,
+        "gt_fx_err_pct": 0.209,
+        "gt_k1_err": 0.0021
+      },
+      "protocol_b_dualstage": {
+        "status": "OK",
+        "final_reproj_px": 0.232,
+        "final_reproj_native_eq_px": 0.232,
+        "wand_mean_mm": 249.854,
+        "wand_std_mm": 0.09,
+        "wand_bias_mm": 0.146,
+        "gt_pos_err_mm": 13.58,
+        "gt_fx_err_pct": 0.227,
+        "gt_k1_err": 0.0021
+      }
+    },
+    {
+      "factor": 1.5,
+      "label": "1.5× (854×720)",
+      "resolution": [
+        854,
+        720
+      ],
+      "megapixels": 0.615,
+      "pixel_ratio_pct": 44.5,
+      "wand_valid_frames": 54,
+      "wand_avg_cams_visible": 5.83,
+      "mjpg_charuco_kb": 32.5,
+      "mjpg_ir_kb": 17.4,
+      "usb6_charuco_30fps_mbps": 48.0,
+      "usb6_charuco_60fps_mbps": 95.9,
+      "usb6_ir_60fps_mbps": 51.2,
+      "usb6_ir_120fps_mbps": 102.4,
+      "fits_single_usb2_ir120": true,
+      "decode_blob_ms_per_cam": 2.21,
+      "ba_solve_time_s": 5.27,
+      "protocol_a_uniform": {
+        "status": "OK",
+        "charuco_valid_poses": 7,
+        "charuco_total_corners": 286,
+        "final_reproj_px": 8.1,
+        "final_reproj_native_eq_px": 12.1405,
+        "wand_mean_mm": 249.404,
+        "wand_std_mm": 0.764,
+        "gt_pos_err_mm": 694.84,
+        "gt_fx_err_pct": 1.06,
+        "gt_k1_err": 0.0098
+      },
+      "protocol_b_dualstage": {
+        "status": "OK",
+        "final_reproj_px": 0.189,
+        "final_reproj_native_eq_px": 0.2833,
+        "wand_mean_mm": 249.915,
+        "wand_std_mm": 0.071,
+        "wand_bias_mm": 0.085,
+        "gt_pos_err_mm": 16.31,
+        "gt_fx_err_pct": 0.293,
+        "gt_k1_err": 0.0026
+      }
+    },
+    {
+      "factor": 2.0,
+      "label": "2× (640×540 Bin2)",
+      "resolution": [
+        640,
+        540
+      ],
+      "megapixels": 0.346,
+      "pixel_ratio_pct": 25.0,
+      "wand_valid_frames": 54,
+      "wand_avg_cams_visible": 5.81,
+      "mjpg_charuco_kb": 20.0,
+      "mjpg_ir_kb": 10.2,
+      "usb6_charuco_30fps_mbps": 29.6,
+      "usb6_charuco_60fps_mbps": 59.1,
+      "usb6_ir_60fps_mbps": 30.1,
+      "usb6_ir_120fps_mbps": 60.2,
+      "fits_single_usb2_ir120": true,
+      "decode_blob_ms_per_cam": 1.3,
+      "ba_solve_time_s": 5.18,
+      "protocol_a_uniform": {
+        "status": "CHARUCO_FAIL",
+        "charuco_valid_poses": 3,
+        "charuco_total_corners": 138,
+        "final_reproj_px": null,
+        "final_reproj_native_eq_px": null,
+        "wand_mean_mm": null,
+        "wand_std_mm": null,
+        "gt_pos_err_mm": null
+      },
+      "protocol_b_dualstage": {
+        "status": "OK",
+        "final_reproj_px": 0.174,
+        "final_reproj_native_eq_px": 0.348,
+        "wand_mean_mm": 249.945,
+        "wand_std_mm": 0.066,
+        "wand_bias_mm": 0.055,
+        "gt_pos_err_mm": 19.05,
+        "gt_fx_err_pct": 0.355,
+        "gt_k1_err": 0.0041
+      }
+    },
+    {
+      "factor": 3.0,
+      "label": "3× (426×360 Bin3)",
+      "resolution": [
+        426,
+        360
+      ],
+      "megapixels": 0.153,
+      "pixel_ratio_pct": 11.1,
+      "wand_valid_frames": 54,
+      "wand_avg_cams_visible": 5.81,
+      "mjpg_charuco_kb": 10.7,
+      "mjpg_ir_kb": 5.4,
+      "usb6_charuco_30fps_mbps": 15.8,
+      "usb6_charuco_60fps_mbps": 31.6,
+      "usb6_ir_60fps_mbps": 15.9,
+      "usb6_ir_120fps_mbps": 31.7,
+      "fits_single_usb2_ir120": true,
+      "decode_blob_ms_per_cam": 0.58,
+      "ba_solve_time_s": 5.2,
+      "protocol_a_uniform": {
+        "status": "CHARUCO_FAIL",
+        "charuco_valid_poses": 0,
+        "charuco_total_corners": 3,
+        "final_reproj_px": null,
+        "final_reproj_native_eq_px": null,
+        "wand_mean_mm": null,
+        "wand_std_mm": null,
+        "gt_pos_err_mm": null
+      },
+      "protocol_b_dualstage": {
+        "status": "OK",
+        "final_reproj_px": 0.164,
+        "final_reproj_native_eq_px": 0.4928,
+        "wand_mean_mm": 249.974,
+        "wand_std_mm": 0.053,
+        "wand_bias_mm": 0.026,
+        "gt_pos_err_mm": 27.54,
+        "gt_fx_err_pct": 0.525,
+        "gt_k1_err": 0.004
+      }
+    },
+    {
+      "factor": 4.0,
+      "label": "4× (320×270 Bin4)",
+      "resolution": [
+        320,
+        270
+      ],
+      "megapixels": 0.086,
+      "pixel_ratio_pct": 6.2,
+      "wand_valid_frames": 54,
+      "wand_avg_cams_visible": 5.78,
+      "mjpg_charuco_kb": 7.1,
+      "mjpg_ir_kb": 3.5,
+      "usb6_charuco_30fps_mbps": 10.5,
+      "usb6_charuco_60fps_mbps": 20.9,
+      "usb6_ir_60fps_mbps": 10.4,
+      "usb6_ir_120fps_mbps": 20.9,
+      "fits_single_usb2_ir120": true,
+      "decode_blob_ms_per_cam": 0.41,
+      "ba_solve_time_s": 5.09,
+      "protocol_a_uniform": {
+        "status": "CHARUCO_FAIL",
+        "charuco_valid_poses": 0,
+        "charuco_total_corners": 0,
+        "final_reproj_px": null,
+        "final_reproj_native_eq_px": null,
+        "wand_mean_mm": null,
+        "wand_std_mm": null,
+        "gt_pos_err_mm": null
+      },
+      "protocol_b_dualstage": {
+        "status": "OK",
+        "final_reproj_px": 0.175,
+        "final_reproj_native_eq_px": 0.7,
+        "wand_mean_mm": 249.989,
+        "wand_std_mm": 0.061,
+        "wand_bias_mm": 0.011,
+        "gt_pos_err_mm": 27.54,
+        "gt_fx_err_pct": 0.509,
+        "gt_k1_err": 0.0054
+      }
+    }
+  ]
+}

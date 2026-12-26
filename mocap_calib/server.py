@@ -17,7 +17,9 @@ from .templates import (
     BA_SWEEP_PHASES,
     CHARUCO_GUIDED_POSES,
     CHARUCO_SPEC,
+    DOWNSAMPLE_LEVELS,
     RIG_TEMPLATES,
+    SENSOR_NATIVE_RES,
     WAND_LENGTH_MM,
 )
 
@@ -83,6 +85,7 @@ class CameraParamsReq(BaseModel):
     gamma: Optional[float] = None
     ir_threshold: Optional[int] = None
     fps: Optional[int] = None
+    downsample: Optional[float] = None
     reset: bool = False
 
 
@@ -145,7 +148,7 @@ class CalibrationSession:
                 "id": cid,
                 "label": sm.get("label", cid),
                 "usb_by_path": self.bindings.get(cid, f"unbound://{cid}"),
-                "resolution": sm.get("resolution", [1280, 720]),
+                "resolution": list(self.provider.get_effective_resolution(self.bindings.get(cid))),
                 "fps": sm.get("fps", 120),
                 "K": c["K"],
                 "dist": c["dist"],
@@ -265,6 +268,8 @@ def create_app(
             "is_simulated": session.is_simulated,
             "sim_scene": session.provider.get_scene_state() if session.is_simulated else None,
             "camera_params": session.provider.get_camera_params(),
+            "downsample_levels": DOWNSAMPLE_LEVELS,
+            "sensor_native_res": SENSOR_NATIVE_RES,
             "template_id": session.template_id,
             "template": tpl,
             "templates": list(RIG_TEMPLATES.values()),

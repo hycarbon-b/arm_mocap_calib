@@ -17,6 +17,25 @@ CHARUCO_SPEC = {
 }
 
 WAND_LENGTH_MM = 250.0
+SENSOR_NATIVE_RES = [1280, 1080]
+
+DOWNSAMPLE_LEVELS: List[Dict[str, Any]] = [
+    {"factor": 1.0, "label": "1× (1280×1080 原生)", "resolution": [1280, 1080]},
+    {"factor": 1.5, "label": "1.5× (854×720)", "resolution": [854, 720]},
+    {"factor": 2.0, "label": "2× (640×540 Bin2)", "resolution": [640, 540]},
+    {"factor": 3.0, "label": "3× (426×360 Bin3)", "resolution": [426, 360]},
+    {"factor": 4.0, "label": "4× (320×270 Bin4)", "resolution": [320, 270]},
+]
+
+
+def resolve_downsample_res(factor: float, native_w: int = 1280, native_h: int = 1080):
+    f = max(1.0, min(4.0, float(factor)))
+    for lvl in DOWNSAMPLE_LEVELS:
+        if abs(lvl["factor"] - f) < 0.05 and native_w == 1280 and native_h == 1080:
+            return int(lvl["resolution"][0]), int(lvl["resolution"][1])
+    w = max(160, int(round(native_w / f / 2.0)) * 2)
+    h = max(120, int(round(native_h / f / 2.0)) * 2)
+    return w, h
 
 
 def _cam_slot(cid: str, label: str, pos: List[float], pitch: float, yaw: float, ui_xy: List[float]) -> Dict[str, Any]:
@@ -26,7 +45,7 @@ def _cam_slot(cid: str, label: str, pos: List[float], pitch: float, yaw: float, 
         "nominal_pos_m": pos,
         "nominal_pitch_deg": pitch,
         "nominal_yaw_deg": yaw,
-        "resolution": [1280, 720],
+        "resolution": list(SENSOR_NATIVE_RES),
         "fps": 120,
         "nominal_hfov_deg": 72.0,
         "ui_schematic_xy": ui_xy,  # normalized [0..1, 0..1] for top-down SVG schematic

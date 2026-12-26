@@ -51,7 +51,7 @@ class CharucoEngine:
         self,
         cam_ids: List[str],
         snapshots: List[Dict[str, Any]],
-        resolution: Tuple[int, int] = (1280, 720),
+        resolution: Tuple[int, int] = (1280, 1080),
         nominal_hfov: float = 72.0,
     ) -> Dict[str, Any]:
         """Compute initial intrinsics (K, dist) and unified world-frame extrinsics (R, t) for all N cameras.
@@ -59,6 +59,14 @@ class CharucoEngine:
         World frame is anchored to snapshot 0 (origin board lying flat on floor Y=0.01m, +X right, +Y up, +Z forward).
         """
         w, h = resolution
+        for snap in snapshots:
+            for det in snap.get("detections", {}).values():
+                if det and det.get("image_size"):
+                    w, h = int(det["image_size"][0]), int(det["image_size"][1])
+                    break
+            else:
+                continue
+            break
         fx0 = nominal_fx(w, nominal_hfov)
         K_default = np.array([[fx0, 0.0, w / 2.0], [0.0, fx0, h / 2.0], [0.0, 0.0, 1.0]], dtype=np.float64)
 

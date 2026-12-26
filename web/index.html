@@ -707,7 +707,8 @@
               <div class="slider-row"><label>增益dB</label><input type="range" id="slGain" min="0" max="24" step="1" value="4" /><input type="number" id="numGain" min="0" max="24" step="1" value="4" /></div>
               <div class="slider-row"><label>Gamma</label><input type="range" id="slGamma" min="0.6" max="1.8" step="0.05" value="1.0" /><input type="number" id="numGamma" min="0.6" max="1.8" step="0.05" value="1.00" /></div>
               <div class="slider-row"><label>IR阈值</label><input type="range" id="slThresh" min="25" max="230" step="5" value="60" /><input type="number" id="numThresh" min="25" max="230" step="5" value="60" /></div>
-              <div class="slider-row"><label>帧率</label><select id="selFps" style="grid-column:2 / span 2;height:24px"><option value="120">120 fps (720p MJPG)</option><option value="90">90 fps (720p MJPG)</option><option value="60">60 fps (720p MJPG)</option></select></div>
+              <div class="slider-row"><label>下采样</label><select id="selDownsample" style="grid-column:2 / span 2;height:24px"><option value="1">1× (1280×1080 原生)</option><option value="1.5">1.5× (854×720)</option><option value="2">2× (640×540 Bin2)</option><option value="3">3× (426×360 Bin3)</option><option value="4">4× (320×270 Bin4)</option></select></div>
+              <div class="slider-row"><label>帧率</label><select id="selFps" style="grid-column:2 / span 2;height:24px"><option value="120">120 fps (MJPG)</option><option value="90">90 fps (MJPG)</option><option value="60">60 fps (MJPG)</option><option value="30">30 fps (ChArUco标定)</option></select></div>
               <div style="margin-top:10px;padding-top:8px;border-top:1px solid #3c3c3c;font-family:var(--mono);font-size:10.5px;color:var(--text-dim)" id="camParamNote">
                 当前生效: 4.0ms · 4dB · γ1.00 · TH 60
               </div>
@@ -828,7 +829,7 @@ const HELP_CONTENT = {
     title: "05 · 独立虚拟场景控制器说明",
     html: `<ul>
       <li>专为无物理 USB 相机时的离线测试设计：可自由选择放置 <code>ChArUco 标定板</code> 或 <code>250mm 红外棒</code>，通过 6-DOF 滑块实时调整三维坐标与欧拉角。</li>
-      <li>后端按真实针孔投影 + 径向畸变 <code>k1</code> + 传感器噪声实时渲染 6 路 720p 画面，并运行真实 OpenCV 角点/红外球质心检测。</li>
+      <li>后端按真实针孔投影 + 径向畸变 <code>k1</code> + 传感器噪声实时渲染 6 路 1280×1080（支持 1×–4× 下采样）画面，并运行真实 OpenCV 角点/红外球质心检测。</li>
       <li>点击「采入当前帧」可将手动摆放的姿态直接写入当前标定会话参与求解。</li>
     </ul>`
   },
@@ -1785,14 +1786,20 @@ function syncCamParamsUI() {
   const target = sel.value;
   const firstDev = DEVICES.length ? DEVICES[0].device_id : null;
   const p = (target === "ALL" ? STATE.camera_params[firstDev] : STATE.camera_params[target]) || {
-    exposure_ms: 4.0, gain_db: 4.0, gamma: 1.0, ir_threshold: 60, fps: 120
+    exposure_ms: 4.0, gain_db: 4.0, gamma: 1.0, ir_threshold: 60, fps: 120, downsample: 1.0
   };
+  const ds = Number(p.downsample || 1.0);
+  const dsResMap = { "1": "1280×1080", "1.5": "854×720", "2": "640×540", "3": "426×360", "4": "320×270" };
+  const dsBw120 = { "1": 296, "1.5": 102, "2": 60, "3": 32, "4": 21 };
+  const dsKey = String(ds);
+  const estBw = Math.round((dsBw120[dsKey] || 60) * (Number(p.fps || 120) / 120));
   $("slExp").value = p.exposure_ms; $("numExp").value = Number(p.exposure_ms).toFixed(1);
   $("slGain").value = p.gain_db; $("numGain").value = Number(p.gain_db).toFixed(0);
   $("slGamma").value = p.gamma; $("numGamma").value = Number(p.gamma).toFixed(2);
   $("slThresh").value = p.ir_threshold; $("numThresh").value = p.ir_threshold;
+  $("selDownsample").value = dsKey;
   $("selFps").value = String(p.fps);
-  $("camParamNote").textContent = `生效: ${Number(p.exposure_ms).toFixed(1)}ms · ${Number(p.gain_db).toFixed(0)}dB · γ${Number(p.gamma).toFixed(2)} · TH ${p.ir_threshold} · ${p.fps}fps`;
+  $("camParamNote").textContent = `${dsResMap[dsKey] || "1280×1080"} · ${p.fps}fps · 6路IR≈${estBw}Mbps · ${Number(p.exposure_ms).toFixed(1)}ms`;
 }
 
 async function pushCamParams(reset = false) {
@@ -1804,6 +1811,7 @@ async function pushCamParams(reset = false) {
     gamma: parseFloat($("numGamma").value),
     ir_threshold: parseInt($("numThresh").value, 10),
     fps: parseInt($("selFps").value, 10),
+    downsample: parseFloat($("selDownsample").value),
   };
   const res = await api("/api/cameras/params", "POST", body);
   if (res.visibility) simVis = res.visibility;
@@ -1821,6 +1829,7 @@ function scheduleCamParamPush() {
   $("sl" + k).addEventListener("input", () => { $("num" + k).value = $("sl" + k).value; scheduleCamParamPush(); });
   $("num" + k).addEventListener("change", () => { $("sl" + k).value = $("num" + k).value; pushCamParams(false); });
 });
+$("selDownsample").addEventListener("change", () => pushCamParams(false));
 $("selFps").addEventListener("change", () => pushCamParams(false));
 $("camParamTarget").addEventListener("change", syncCamParamsUI);
 $("camParamResetBtn").addEventListener("click", () => pushCamParams(true));

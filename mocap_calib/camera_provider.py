@@ -22,8 +22,10 @@ from .templates import (
     CHARUCO_GUIDED_POSES,
     CHARUCO_SPEC,
     RIG_TEMPLATES,
+    SENSOR_NATIVE_RES,
     WAND_LENGTH_MM,
     nominal_fx,
+    resolve_downsample_res,
 )
 
 DEFAULT_CAM_PARAMS: Dict[str, Any] = {
@@ -32,6 +34,7 @@ DEFAULT_CAM_PARAMS: Dict[str, Any] = {
     "gamma": 1.0,
     "ir_threshold": 60,
     "fps": 120,
+    "downsample": 1.0,
 }
 
 
@@ -54,11 +57,14 @@ class CameraProvider(abc.ABC):
     def set_camera_params(self, device_id: Optional[str], updates: Dict[str, Any]) -> Dict[str, Any]:
         return dict(DEFAULT_CAM_PARAMS)
 
+    def get_effective_resolution(self, device_id: Optional[str] = None) -> Tuple[int, int]:
+        return (SENSOR_NATIVE_RES[0], SENSOR_NATIVE_RES[1])
+
 
 class UVCV4L2Provider(CameraProvider):
     """Real Linux / ARM USB UVC camera provider using /dev/v4l/by-path/ and MJPG."""
 
-    def __init__(self, width: int = 1280, height: int = 720, fps: int = 60):
+    def __init__(self, width: int = 1280, height: int = 1080, fps: int = 60):
         self.width = width
         self.height = height
         self.fps = fps
@@ -102,7 +108,7 @@ class UVCV4L2Provider(CameraProvider):
             cur = dict(self._params.get(dev, DEFAULT_CAM_PARAMS))
             for k, v in updates.items():
                 if k in DEFAULT_CAM_PARAMS and v is not None:
-                    cur[k] = float(v) if k in ("exposure_ms", "gain_db", "gamma") else int(v)
+                    cur[k] = float(v) if k in ("exposure_ms", "gain_db", "gamma", "downsample") else int(v)
             self._params[dev] = cur
             if dev in self._caps:
                 cap = self._caps[dev]
@@ -110,13 +116,23 @@ class UVCV4L2Provider(CameraProvider):
                 cap.set(cv2.CAP_PROP_EXPOSURE, cur["exposure_ms"] * 10.0)
                 cap.set(cv2.CAP_PROP_GAIN, cur["gain_db"])
                 cap.set(cv2.CAP_PROP_FPS, cur["fps"])
+                dw, dh = resolve_downsample_res(cur.get("downsample", 1.0), self.width, self.height)
+                cap.set(cv2.CAP_PROP_FRAME_WIDTH, dw)
+                cap.set(cv2.CAP_PROP_FRAME_HEIGHT, dh)
         return self.get_camera_params(device_id)
+
+    def get_effective_resolution(self, device_id: Optional[str] = None) -> Tuple[int, int]:
+        p = self._params.get(device_id, DEFAULT_CAM_PARAMS) if device_id else DEFAULT_CAM_PARAMS
+        return resolve_downsample_res(p.get("downsample", 1.0), self.width, self.height)
 
     def get_frame(self, device_id: str) -> np.ndarray:
         cap = self._open(device_id)
         ok, frame = cap.read()
+        dw, dh = self.get_effective_resolution(device_id)
         if not ok or frame is None:
-            return np.zeros((self.height, self.width, 3), dtype=np.uint8)
+            return np.zeros((dh, dw, 3), dtype=np.uint8)
+        if frame.shape[1] != dw or frame.shape[0] != dh:
+            frame = cv2.resize(frame, (dw, dh), interpolation=cv2.INTER_AREA)
         return frame
 
     def set_scene_mode(self, mode: str, **kwargs: Any) -> None:
@@ -218,7 +234,7 @@ class SimulatedUVCProvider(CameraProvider):
         self.seed = seed
         self.rng = np.random.default_rng(seed)
         self.width = 1280
-        self.height = 720
+        self.height = 1080
         self.mode = "charuco"
         self.scene_source = "preset"
         self.charuco_pose_idx = 0
@@ -293,7 +309,7 @@ class SimulatedUVCProvider(CameraProvider):
             self._cam_params[dev_id] = dict(DEFAULT_CAM_PARAMS)
             self.device_list.append({
                 "device_id": dev_id,
-                "name": f"Sim UVC 720p IR #{i} (端口 1.{i+1})",
+                "name": f"Sim UVC 1280×1080 IR #{i} (端口 1.{i+1})",
                 "usb_by_path": dev_id,
                 "resolution": [self.width, self.height],
                 "fps": 120,
@@ -420,6 +436,8 @@ class SimulatedUVCProvider(CameraProvider):
                 cur["ir_threshold"] = int(np.clip(int(updates["ir_threshold"]), 25, 230))
             if updates.get("fps") is not None:
                 cur["fps"] = int(np.clip(int(updates["fps"]), 30, 120))
+            if updates.get("downsample") is not None:
+                cur["downsample"] = float(np.clip(float(updates["downsample"]), 1.0, 4.0))
         return self.get_camera_params(device_id)
 
     def _apply_sensor_pipeline(self, gray_u8: np.ndarray, device_id: str, is_ir_mode: bool = False) -> np.ndarray:
@@ -445,6 +463,7 @@ class SimulatedUVCProvider(CameraProvider):
         for d in self.device_list:
             item = dict(d)
             item["fps"] = self._cam_params[d["device_id"]]["fps"]
+            item["resolution"] = list(self.get_effective_resolution(d["device_id"]))
             out.append(item)
         return out
 
@@ -628,14 +647,28 @@ class SimulatedUVCProvider(CameraProvider):
 
         return self._apply_sensor_pipeline(np.clip(img, 0, 255).astype(np.uint8), cam["device_id"], is_ir_mode=True)
 
+    def get_effective_resolution(self, device_id: Optional[str] = None) -> Tuple[int, int]:
+        if device_id and device_id in self._cam_params:
+            ds = float(self._cam_params[device_id].get("downsample", 1.0))
+        elif self._cam_params:
+            ds = float(next(iter(self._cam_params.values())).get("downsample", 1.0))
+        else:
+            ds = 1.0
+        return resolve_downsample_res(ds, self.width, self.height)
+
     def get_frame(self, device_id: str) -> np.ndarray:
         cam = self.true_cams.get(device_id)
+        dw, dh = self.get_effective_resolution(device_id)
         if cam is None:
-            return np.zeros((self.height, self.width, 3), dtype=np.uint8)
+            return np.zeros((dh, dw, 3), dtype=np.uint8)
         if self.mode == "charuco":
-            return self._render_charuco_frame(cam)
-        if self.mode == "wand":
-            return self._render_wand_frame(cam)
-        map_x, map_y = self._undistort_maps[device_id]
-        bg_dist = cv2.remap(self._lab_bg_cache[device_id], map_x, map_y, interpolation=cv2.INTER_LINEAR, borderValue=18)
-        return self._apply_sensor_pipeline(bg_dist, device_id, is_ir_mode=False)
+            frame = self._render_charuco_frame(cam)
+        elif self.mode == "wand":
+            frame = self._render_wand_frame(cam)
+        else:
+            map_x, map_y = self._undistort_maps[device_id]
+            bg_dist = cv2.remap(self._lab_bg_cache[device_id], map_x, map_y, interpolation=cv2.INTER_LINEAR, borderValue=18)
+            frame = self._apply_sensor_pipeline(bg_dist, device_id, is_ir_mode=False)
+        if dw != self.width or dh != self.height:
+            frame = cv2.resize(frame, (dw, dh), interpolation=cv2.INTER_AREA)
+        return frame

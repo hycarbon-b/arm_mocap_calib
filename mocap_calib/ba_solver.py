@@ -21,7 +21,8 @@ def detect_ir_blobs(frame_bgr: np.ndarray, thresh: int = 45, max_blobs: int = 2)
     blobs = []
     for lbl in range(1, n_labels):
         area = int(stats[lbl, cv2.CC_STAT_AREA])
-        if area < 3 or area > 400:
+        min_area = 1 if gray.shape[1] <= 480 else 2
+        if area < min_area or area > 450:
             continue
         x0, y0 = int(stats[lbl, cv2.CC_STAT_LEFT]), int(stats[lbl, cv2.CC_STAT_TOP])
         w, h = int(stats[lbl, cv2.CC_STAT_WIDTH]), int(stats[lbl, cv2.CC_STAT_HEIGHT])
