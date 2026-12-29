@@ -1,7 +1,6 @@
 """IR blob centroid extractor and Sparse LM + soft_l1 Joint Bundle Adjustment solver."""
 
 from __future__ import annotations
-import math
 from typing import Any, Dict, List, Optional, Tuple
 import cv2
 import numpy as np

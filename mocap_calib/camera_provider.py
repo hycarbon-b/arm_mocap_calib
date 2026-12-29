@@ -57,21 +57,152 @@ class CameraProvider(abc.ABC):
     def set_camera_params(self, device_id: Optional[str], updates: Dict[str, Any]) -> Dict[str, Any]:
         return dict(DEFAULT_CAM_PARAMS)
 
+    def get_frame_gray(self, device_id: str) -> np.ndarray:
+        """Return a 1-channel uint8 grayscale frame (override for native gray/MJPEG fast paths)."""
+        fr = self.get_frame(device_id)
+        return cv2.cvtColor(fr, cv2.COLOR_BGR2GRAY) if fr.ndim == 3 else fr
+
     def get_effective_resolution(self, device_id: Optional[str] = None) -> Tuple[int, int]:
         return (SENSOR_NATIVE_RES[0], SENSOR_NATIVE_RES[1])
 
+    def close(self) -> None:
+        return None
+
+
+def make_synthetic_ir_frame(
+    width: int, height: int, cam_idx: int, rng: np.random.Generator, channels: int = 1
+) -> np.ndarray:
+    """Generate a realistic dark-field 850nm IR frame with 2 Gaussian retroreflective blobs."""
+    shape = (height, width) if channels == 1 else (height, width, channels)
+    img = rng.integers(0, 7, size=shape, dtype=np.uint8)
+    cx1, cy1 = int(width * (0.28 + 0.05 * cam_idx)), int(height * 0.38)
+    cx2, cy2 = int(width * (0.62 + 0.04 * cam_idx)), int(height * 0.61)
+    for (cx, cy) in ((cx1, cy1), (cx2, cy2)):
+        rad = 10
+        x0, x1 = max(0, cx - rad), min(width, cx + rad + 1)
+        y0, y1 = max(0, cy - rad), min(height, cy + rad + 1)
+        xs = np.arange(x0, x1, dtype=np.float32)[None, :]
+        ys = np.arange(y0, y1, dtype=np.float32)[:, None]
+        blob = (242.0 * np.exp(-((xs - cx) ** 2 + (ys - cy) ** 2) / (2.0 * 2.4 * 2.4))).astype(np.uint8)
+        if channels == 1:
+            img[y0:y1, x0:x1] = np.maximum(img[y0:y1, x0:x1], blob)
+        else:
+            for ch in range(channels):
+                img[y0:y1, x0:x1, ch] = np.maximum(img[y0:y1, x0:x1, ch], blob)
+    return img
+
+
+def decode_mjpeg_fast(
+    raw_buf: np.ndarray,
+    target_w: int,
+    target_h: int,
+    grayscale: bool = True,
+    source_w: int = 0,
+    source_h: int = 0,
+) -> np.ndarray:
+    """Fast MJPEG decoder using luminance-only and DCT-domain 1/2 or 1/4 IDCT downscaling.
+
+    Skips Cb/Cr chroma decoding and YCbCr->BGR->GRAY conversion when `grayscale=True`.
+    When source MJPG resolution is >= 2x or >= 4x target resolution, uses OpenCV's
+    IMREAD_REDUCED_GRAYSCALE_2 / _4 (DCT-domain downscale) to avoid full-res decode + resize.
+    """
+    buf = raw_buf.reshape(-1) if raw_buf.ndim > 1 else raw_buf
+    scale_x = (source_w / target_w) if (source_w > 0 and target_w > 0) else 1.0
+    scale_y = (source_h / target_h) if (source_h > 0 and target_h > 0) else 1.0
+    eff_scale = min(scale_x, scale_y)
+
+    if grayscale:
+        if eff_scale >= 3.9:
+            flag = cv2.IMREAD_REDUCED_GRAYSCALE_4
+        elif eff_scale >= 1.9:
+            flag = cv2.IMREAD_REDUCED_GRAYSCALE_2
+        else:
+            flag = cv2.IMREAD_GRAYSCALE
+    else:
+        if eff_scale >= 3.9:
+            flag = cv2.IMREAD_REDUCED_COLOR_4
+        elif eff_scale >= 1.9:
+            flag = cv2.IMREAD_REDUCED_COLOR_2
+        else:
+            flag = cv2.IMREAD_COLOR
+
+    frame = cv2.imdecode(buf, flag)
+    if frame is None:
+        return np.zeros((target_h, target_w), dtype=np.uint8) if grayscale else np.zeros((target_h, target_w, 3), dtype=np.uint8)
+    if frame.shape[1] != target_w or frame.shape[0] != target_h:
+        frame = cv2.resize(frame, (target_w, target_h), interpolation=cv2.INTER_AREA)
+    return frame
+
 
 class UVCV4L2Provider(CameraProvider):
-    """Real Linux / ARM USB UVC camera provider using /dev/v4l/by-path/ and MJPG."""
+    """Optimized Linux / ARM USB UVC camera provider using V4L2 raw MJPEG passthrough.
 
-    def __init__(self, width: int = 1280, height: int = 1080, fps: int = 60):
+    Key optimizations for high-FPS multi-camera 850nm IR MoCap:
+    1. `CAP_PROP_BUFFERSIZE = 1` to eliminate V4L2 stale-frame ring buffer lag.
+    2. `CAP_PROP_AUTO_EXPOSURE = 1` (manual) so dark 850nm IR scenes never throttle FPS.
+    3. `CAP_PROP_CONVERT_RGB = 0` raw MJPEG passthrough -> `decode_mjpeg_fast()` decodes
+       directly to 1-channel grayscale (`IMREAD_GRAYSCALE` / `IMREAD_REDUCED_GRAYSCALE_2/4`),
+       skipping YCbCr->BGR->GRAY conversion and software resize.
+    4. Optional `loopback_mjpeg=True` mode for real-time MJPEG decode+blob benchmarking
+       without physical V4L2 hardware attached.
+    """
+
+    def __init__(
+        self,
+        width: int = 1280,
+        height: int = 1080,
+        fps: int = 120,
+        raw_mjpeg_passthrough: bool = True,
+        loopback_mjpeg: bool = False,
+        num_loopback_cameras: int = 4,
+        jpeg_quality: int = 82,
+        seed: int = 2026,
+    ):
         self.width = width
         self.height = height
         self.fps = fps
+        self.raw_mjpeg_passthrough = raw_mjpeg_passthrough
+        self.loopback_mjpeg = loopback_mjpeg
+        self.num_loopback_cameras = num_loopback_cameras
+        self.jpeg_quality = jpeg_quality
+        self.seed = seed
         self._caps: Dict[str, cv2.VideoCapture] = {}
+        self._raw_mode: Dict[str, bool] = {}
         self._params: Dict[str, Dict[str, Any]] = {}
+        self._loopback_mjpeg_bufs: Dict[str, Tuple[np.ndarray, int, int]] = {}
+        if self.loopback_mjpeg:
+            self._init_loopback_mjpeg()
+
+    def _init_loopback_mjpeg(self) -> None:
+        """Pre-encode realistic 1280x1080 850nm IR frames to MJPEG byte buffers per camera."""
+        rng = np.random.default_rng(self.seed)
+        for idx in range(self.num_loopback_cameras):
+            dev_id = f"/dev/v4l/by-path/usb-mjpeg-cam-{idx}"
+            self._params[dev_id] = {
+                **DEFAULT_CAM_PARAMS,
+                "fps": self.fps,
+                "downsample": 1.0,
+                "ir_threshold": 60,
+            }
+            img = make_synthetic_ir_frame(self.width, self.height, cam_idx=idx, rng=rng, channels=3)
+            ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), self.jpeg_quality])
+            assert ok
+            self._loopback_mjpeg_bufs[dev_id] = (buf.reshape(-1), self.width, self.height)
 
     def list_devices(self) -> List[Dict[str, Any]]:
+        if self.loopback_mjpeg:
+            return [
+                {
+                    "device_id": dev_id,
+                    "name": f"USB UVC MJPEG #{idx} (Loopback)",
+                    "usb_by_path": dev_id,
+                    "resolution": [self.width, self.height],
+                    "fps": self.fps,
+                    "pixel_format": "MJPG",
+                    "simulated": True,
+                }
+                for idx, dev_id in enumerate(sorted(self._loopback_mjpeg_bufs.keys()))
+            ]
         paths = sorted(glob.glob("/dev/v4l/by-path/*-video-index0"))
         if not paths:
             paths = sorted(glob.glob("/dev/video*"))
@@ -83,6 +214,7 @@ class UVCV4L2Provider(CameraProvider):
                 "usb_by_path": p,
                 "resolution": [self.width, self.height],
                 "fps": self.fps,
+                "pixel_format": "MJPG",
                 "simulated": False,
             })
         return devs
@@ -94,6 +226,13 @@ class UVCV4L2Provider(CameraProvider):
             cap.set(cv2.CAP_PROP_FRAME_WIDTH, self.width)
             cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.height)
             cap.set(cv2.CAP_PROP_FPS, self.fps)
+            cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+            cap.set(cv2.CAP_PROP_AUTO_EXPOSURE, 1)  # V4L2 manual exposure prevents dark-room FPS drop
+            if self.raw_mjpeg_passthrough:
+                ok_raw = cap.set(cv2.CAP_PROP_CONVERT_RGB, 0)
+                self._raw_mode[device_id] = bool(ok_raw)
+            else:
+                self._raw_mode[device_id] = False
             self._caps[device_id] = cap
         return self._caps[device_id]
 
@@ -112,7 +251,7 @@ class UVCV4L2Provider(CameraProvider):
             self._params[dev] = cur
             if dev in self._caps:
                 cap = self._caps[dev]
-                cap.set(cv2.CAP_PROP_AUTO_EXPOSURE, 1)  # manual V4L2 exposure
+                cap.set(cv2.CAP_PROP_AUTO_EXPOSURE, 1)
                 cap.set(cv2.CAP_PROP_EXPOSURE, cur["exposure_ms"] * 10.0)
                 cap.set(cv2.CAP_PROP_GAIN, cur["gain_db"])
                 cap.set(cv2.CAP_PROP_FPS, cur["fps"])
@@ -125,18 +264,58 @@ class UVCV4L2Provider(CameraProvider):
         p = self._params.get(device_id, DEFAULT_CAM_PARAMS) if device_id else DEFAULT_CAM_PARAMS
         return resolve_downsample_res(p.get("downsample", 1.0), self.width, self.height)
 
-    def get_frame(self, device_id: str) -> np.ndarray:
+    def _read_decoded(self, device_id: str, grayscale: bool) -> np.ndarray:
+        dw, dh = self.get_effective_resolution(device_id)
+        if self.loopback_mjpeg:
+            entry = self._loopback_mjpeg_bufs.get(device_id)
+            if entry is None:
+                return np.zeros((dh, dw), dtype=np.uint8) if grayscale else np.zeros((dh, dw, 3), dtype=np.uint8)
+            raw_buf, sw, sh = entry
+            if self.raw_mjpeg_passthrough:
+                return decode_mjpeg_fast(raw_buf, dw, dh, grayscale=grayscale, source_w=sw, source_h=sh)
+            # Unoptimized baseline path (IMREAD_COLOR -> optional resize -> optional BGR2GRAY)
+            fr = cv2.imdecode(raw_buf, cv2.IMREAD_COLOR)
+            if fr is None:
+                return np.zeros((dh, dw), dtype=np.uint8) if grayscale else np.zeros((dh, dw, 3), dtype=np.uint8)
+            if fr.shape[1] != dw or fr.shape[0] != dh:
+                fr = cv2.resize(fr, (dw, dh), interpolation=cv2.INTER_AREA)
+            return cv2.cvtColor(fr, cv2.COLOR_BGR2GRAY) if grayscale else fr
+
         cap = self._open(device_id)
         ok, frame = cap.read()
-        dw, dh = self.get_effective_resolution(device_id)
         if not ok or frame is None:
-            return np.zeros((dh, dw, 3), dtype=np.uint8)
+            return np.zeros((dh, dw), dtype=np.uint8) if grayscale else np.zeros((dh, dw, 3), dtype=np.uint8)
+
+        # Raw compressed MJPEG passthrough from V4L2 (1D or (1, N) uint8 JPEG payload)
+        is_raw_jpeg = (frame.ndim == 1) or (frame.ndim == 2 and min(frame.shape) == 1)
+        if is_raw_jpeg:
+            return decode_mjpeg_fast(frame, dw, dh, grayscale=grayscale, source_w=self.width, source_h=self.height)
+
+        # Fallback if driver ignored CONVERT_RGB=0 and already returned BGR
         if frame.shape[1] != dw or frame.shape[0] != dh:
             frame = cv2.resize(frame, (dw, dh), interpolation=cv2.INTER_AREA)
+        if grayscale and frame.ndim == 3:
+            return cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         return frame
+
+    def get_frame_gray(self, device_id: str) -> np.ndarray:
+        """Fast 1-channel grayscale path for 850nm IR blob extraction (skips BGR conversion)."""
+        return self._read_decoded(device_id, grayscale=True)
+
+    def get_frame(self, device_id: str) -> np.ndarray:
+        """Return a BGR uint8 frame (H, W, 3) for UI preview / ChArUco calibration."""
+        return self._read_decoded(device_id, grayscale=False)
 
     def set_scene_mode(self, mode: str, **kwargs: Any) -> None:
         return None
+
+    def close(self) -> None:
+        for cap in self._caps.values():
+            try:
+                cap.release()
+            except Exception:
+                pass
+        self._caps.clear()
 
 
 def _build_charuco_texture() -> Tuple[np.ndarray, float, float]:
@@ -672,3 +851,7 @@ class SimulatedUVCProvider(CameraProvider):
         if dw != self.width or dh != self.height:
             frame = cv2.resize(frame, (dw, dh), interpolation=cv2.INTER_AREA)
         return frame
+
+
+# Re-export HikGigEProvider for backward compatibility
+from .gige_provider import HikGigEProvider  # noqa: E402,F401
