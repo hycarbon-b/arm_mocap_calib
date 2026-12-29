@@ -4,7 +4,6 @@ from __future__ import annotations
 import os
 from typing import Any, Dict, List, Optional
 import cv2
-import numpy as np
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
@@ -486,7 +485,7 @@ def create_app(
             cams_with_2 = 0
             for cid, dev_id in sorted(session.bindings.items()):
                 th = int(prov.get_camera_params(dev_id).get('ir_threshold', 60))
-                blobs = detect_ir_blobs(prov.get_frame(dev_id), thresh=th, max_blobs=2)
+                blobs = detect_ir_blobs(prov.get_frame_gray(dev_id), thresh=th, max_blobs=2)
                 frame_blobs[cid] = blobs
                 if len(blobs) == 2:
                     cams_with_2 += 1
@@ -580,7 +579,7 @@ def create_app(
             frame_blobs: Dict[str, List[Dict[str, float]]] = {}
             cams_with_2 = 0
             for cid, dev_id in sorted(session.bindings.items()):
-                frame = session.provider.get_frame(dev_id)
+                frame = session.provider.get_frame_gray(dev_id)
                 th = int(session.provider.get_camera_params(dev_id).get('ir_threshold', 60))
                 blobs = detect_ir_blobs(frame, thresh=th, max_blobs=2)
                 frame_blobs[cid] = blobs

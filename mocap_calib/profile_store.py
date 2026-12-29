@@ -3,10 +3,9 @@
 from __future__ import annotations
 import datetime
 import json
-import math
 import os
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 import numpy as np
 
 from .templates import CHARUCO_SPEC, RIG_TEMPLATES, WAND_LENGTH_MM, AIM_CENTER, nominal_fx

@@ -21,7 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from mocap_calib.ba_solver import detect_ir_blobs, run_joint_bundle_adjustment, triangulate_dlt
+from mocap_calib.ba_solver import detect_ir_blobs, run_joint_bundle_adjustment
 from mocap_calib.camera_provider import SimulatedUVCProvider
 from mocap_calib.charuco_engine import CharucoEngine
 from mocap_calib.templates import BA_SWEEP_PHASES, CHARUCO_GUIDED_POSES, DOWNSAMPLE_LEVELS, RIG_TEMPLATES
